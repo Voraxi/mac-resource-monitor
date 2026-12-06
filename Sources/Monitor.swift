@@ -5,7 +5,10 @@ import Combine
 /// and AI usage logs every 60 s (off the main thread).
 final class Monitor: ObservableObject {
     static let shared = Monitor()
-    static let historyLength = 60
+    /// Samples kept for the Dashboard window (~6 min at 2 s). Compact views show `recent(_:)`.
+    static let historyLength = 180
+    static let recentLength = 60
+    static func recent(_ a: [Double]) -> [Double] { Array(a.suffix(recentLength)) }
 
     @Published var cpu = CPUStats()
     @Published var gpu = 0.0
@@ -17,6 +20,22 @@ final class Monitor: ObservableObject {
     @Published var thermal: ProcessInfo.ThermalState = .nominal
     @Published var claude = AIUsage()
     @Published var codex = AIUsage()
+    @Published var claudeLimits = LimitInfo(status: "Not connected")
+    private var limitsTimer: Timer?
+
+    var claudeLimitsEnabled: Bool { UserDefaults.standard.bool(forKey: "claudeLimitsEnabled") }
+
+    /// User opted in: macOS will show its Keychain permission prompt on first fetch.
+    func connectClaudeLimits() {
+        UserDefaults.standard.set(true, forKey: "claudeLimitsEnabled")
+        claudeLimits = LimitInfo(status: "Connecting…")
+        refreshClaudeLimits()
+    }
+
+    func refreshClaudeLimits() {
+        guard claudeLimitsEnabled else { claudeLimits = LimitInfo(status: "Not connected"); return }
+        ClaudeLimitsClient.fetch { [weak self] info in self?.claudeLimits = info }
+    }
 
     // Histories (oldest → newest), always `historyLength` long
     @Published var cpuHistory = Monitor.blank
@@ -50,6 +69,9 @@ final class Monitor: ObservableObject {
         reschedule()
         refreshAI()
         aiTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.refreshAI() }
+        refreshClaudeLimits()
+        // Limits change slowly; poll gently to stay well clear of any API rate limiting.
+        limitsTimer = Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in self?.refreshClaudeLimits() }
     }
 
     func reschedule() {
@@ -125,6 +147,8 @@ enum Defaults {
         UserDefaults.standard.register(defaults: [
             "refreshInterval": 2.0,
             "showWidget": true,
+            "showDockIcon": true,
+            "claudeLimitsEnabled": false,
             "widgetLocked": false,
             "widgetOnTop": false,
             "widgetStyle": "detailed", // "compact" | "detailed"

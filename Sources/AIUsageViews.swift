@@ -34,7 +34,7 @@ private enum AIFmt {
     static func countdown(to date: Date?) -> String? {
         guard let date else { return nil }
         let s = date.timeIntervalSinceNow
-        guard s > 0 else { return "reset" }
+        guard s > 0 else { return "window has reset" }
         let m = Int(s) / 60
         if m >= 1440 { return "resets in \(m / 1440)d \(m % 1440 / 60)h" }
         return "resets in \(m / 60)h \(m % 60)m"
@@ -67,22 +67,22 @@ struct AIUsageSection: View {
                  trailing: m.codex.plan?.capitalized) {
                 if m.codex.available {
                     UsageBody(u: m.codex, color: Palette.chatgpt) {
-                        codexLimits
+                        EmptyView()
                     }
                 } else {
                     missing
                 }
             }
-            Text("Read from local Claude Code / Codex logs. Claude plan limit % isn't stored locally.")
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
+            Text("Token counts are read from local Claude Code and Codex logs.")
+                .font(.rmCaption)
+                .tertiaryText()
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var missing: some View {
         Text("No local logs found (~/.claude or ~/.codex)")
-            .font(.system(size: 11)).foregroundStyle(.secondary)
+            .font(.rmLabel).secondaryText()
     }
 
     @ViewBuilder private var claudeBlock: some View {
@@ -90,55 +90,20 @@ struct AIUsageSection: View {
             Image(systemName: "clock").font(.system(size: 11)).foregroundStyle(Palette.claude)
             if let ends = m.claude.blockEnds {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Current 5-hour session").font(.system(size: 9.5, weight: .medium)).foregroundStyle(.secondary)
+                    Text("Current 5-hour session").font(.rmLabel).secondaryText()
                     Text("\(Fmt.tokens(m.claude.blockTokens)) tokens")
                         .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                 }
                 Spacer()
                 Text(AIFmt.countdown(to: ends) ?? "")
-                    .font(.system(size: 10.5)).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.rmLabel).secondaryText().monospacedDigit()
             } else {
-                Text("No active session").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("No active session").font(.rmLabel).secondaryText()
                 Spacer()
             }
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.claude.opacity(0.08)))
-    }
-
-    @ViewBuilder private var codexLimits: some View {
-        let windows = [m.codex.primary, m.codex.secondary].compactMap { $0 }
-        if windows.isEmpty {
-            Text("No plan limit data yet").font(.system(size: 11)).foregroundStyle(.secondary)
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 16) {
-                    ForEach(Array(windows.enumerated()), id: \.offset) { _, w in
-                        HStack(spacing: 8) {
-                            Ring(value: w.usedPercent / 100, color: limitColor(w.usedPercent),
-                                 title: "", text: "\(Int(w.usedPercent.rounded()))%", size: 40)
-                                .frame(height: 44)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(AIFmt.windowLabel(w.windowMinutes)).font(.system(size: 10.5, weight: .semibold))
-                                Text(AIFmt.countdown(to: w.resetsAt) ?? "—")
-                                    .font(.system(size: 9.5)).foregroundStyle(.secondary).monospacedDigit()
-                            }
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                if let asOf = m.codex.rateLimitsAsOf {
-                    Text("as of \(AIFmt.ago(asOf)) · updates when Codex runs")
-                        .font(.system(size: 9.5)).foregroundStyle(.tertiary)
-                }
-            }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.chatgpt.opacity(0.08)))
-        }
-    }
-
-    private func limitColor(_ pct: Double) -> Color {
-        pct >= 90 ? .red : pct >= 70 ? .orange : Palette.chatgpt
     }
 }
 
@@ -153,50 +118,50 @@ private struct UsageBody<Extra: View>: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(Fmt.tokens(u.today))
-                        .font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit()
+                        .font(.rmHero(24)).monospacedDigit()
                         .foregroundStyle(color)
-                    Text("tokens today").font(.system(size: 9.5)).foregroundStyle(.secondary)
+                    Text("tokens today").font(.rmCaption).secondaryText()
                 }
                 Spacer()
                 HStack(spacing: 14) {
-                    Stat(label: "Output today", value: Fmt.tokens(u.todayOutput))
+                    Stat(label: "Output", value: Fmt.tokens(u.todayOutput))
                     Stat(label: "Last 7 days", value: Fmt.tokens(u.week))
                 }
-                .frame(width: 150)
+                .frame(width: 170)
             }
 
             extra
 
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Last 7 days").font(.system(size: 9.5, weight: .medium)).foregroundStyle(.secondary)
-                    BarChart(values: u.daily, color: color, labels: AIFmt.weekdayLabels())
+                    Text("Last 7 days").font(.rmLabel).secondaryText()
+                    BarChart(values: u.daily, color: color, labels: AIFmt.weekdayLabels(), label: "Tokens, last 7 days")
                         .frame(height: 54)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Today by hour").font(.system(size: 9.5, weight: .medium)).foregroundStyle(.secondary)
-                    BarChart(values: u.hourly, color: color, highlightLast: false)
+                    Text("Today by hour").font(.rmLabel).secondaryText()
+                    BarChart(values: u.hourly, color: color, highlightLast: false, label: "Tokens today by hour")
                         .frame(height: 40)
                     HStack {
-                        Text("0").font(.system(size: 8)); Spacer()
-                        Text("12").font(.system(size: 8)); Spacer()
-                        Text("23").font(.system(size: 8))
+                        Text("0"); Spacer()
+                        Text("12"); Spacer()
+                        Text("23")
                     }
-                    .foregroundStyle(.tertiary)
+                    .font(.rmCaption).tertiaryText()
                 }
             }
 
             if !u.topModels.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Models today").font(.system(size: 9.5, weight: .medium)).foregroundStyle(.secondary)
+                    Text("Models today").font(.rmLabel).secondaryText()
                     let top = max(u.topModels.first?.1 ?? 1, 1)
                     ForEach(Array(u.topModels.enumerated()), id: \.offset) { _, item in
                         HStack(spacing: 8) {
-                            Text(item.0).font(.system(size: 10.5)).lineLimit(1)
+                            Text(item.0).font(.rmLabel).lineLimit(1)
                                 .frame(width: 110, alignment: .leading)
                             Meter(value: item.1 / top, color: color, height: 5)
-                            Text(Fmt.tokens(item.1)).font(.system(size: 10, weight: .semibold)).monospacedDigit()
-                                .frame(width: 46, alignment: .trailing)
+                            Text(Fmt.tokens(item.1)).font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+                                .frame(width: 48, alignment: .trailing)
                         }
                     }
                 }
@@ -215,19 +180,19 @@ struct AIWidgetRow: View {
             half(name: "Claude", u: m.claude, color: Palette.claude) {
                 if let ends = m.claude.blockEnds {
                     Text("session \(Fmt.tokens(m.claude.blockTokens)) · \(shortCountdown(ends))")
-                        .font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                        .font(.rmCaption).secondaryText().monospacedDigit().lineLimit(1)
                 }
             }
             half(name: "ChatGPT", u: m.codex, color: Palette.chatgpt) {
-                if let p = m.codex.primary {
-                    HStack(spacing: 5) {
-                        Meter(value: p.usedPercent / 100, color: Palette.chatgpt, height: 4)
-                        Text("\(AIFmt.shortWindow(p.windowMinutes)) \(Int(p.usedPercent.rounded()))%")
-                            .font(.system(size: 9, weight: .semibold)).monospacedDigit().fixedSize()
-                    }
+                if let last = u_lastActivityText(m.codex) {
+                    Text(last).font(.rmCaption).secondaryText().lineLimit(1)
                 }
             }
         }
+    }
+
+    private func u_lastActivityText(_ u: AIUsage) -> String? {
+        u.lastActivity.map { "active \(AIFmt.ago($0))" }
     }
 
     private func shortCountdown(_ d: Date) -> String {
@@ -239,12 +204,12 @@ struct AIWidgetRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 6, height: 6)
-                Text(name).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                Text(name).font(.system(size: 11, weight: .semibold)).secondaryText()
                 Spacer(minLength: 2)
                 Text(u.available ? Fmt.tokens(u.today) : "—")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .font(.rmValue).monospacedDigit()
             }
-            BarChart(values: u.daily, color: color).frame(height: 22)
+            BarChart(values: u.daily, color: color, label: "\(name) tokens, last 7 days").frame(height: 22)
             extra()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

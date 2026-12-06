@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>ResourceMonitor</string>
+    <key>CFBundleName</key><string>Resource Monitor</string>
     <key>CFBundleDisplayName</key><string>Resource Monitor</string>
     <key>CFBundleIdentifier</key><string>dev.local.resourcemonitor</string>
     <key>CFBundleExecutable</key><string>ResourceMonitor</string>
@@ -10,7 +10,9 @@
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
-    <key>LSUIElement</key><true/>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSHumanReadableCopyright</key><string>Reads your Mac's stats locally. Nothing leaves your computer.</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocationWhenInUseUsageDescription</key><string>macOS only reveals the Wi-Fi network name to apps with Location access.</string>
 </dict>
