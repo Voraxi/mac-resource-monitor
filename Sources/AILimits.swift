@@ -19,15 +19,24 @@ enum ClaudeLimitsClient {
     static let keychainService = "Claude Code-credentials"
     static let endpoint = URL(string: "https://api.anthropic.com/api/oauth/usage")!
 
-    private static func accessToken() -> (token: String?, error: String?) {
-        let q: [String: Any] = [
+    /// Reads the access token. With `interactive: false` macOS is told never to show its
+    /// Keychain password prompt — the read just fails unless access was already "Always Allow"ed.
+    /// Call it with `interactive: true` ONLY in response to a click.
+    static func readToken(interactive: Bool) -> (token: String?, error: String?) {
+        var q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
+        if !interactive { q[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail }
         var out: CFTypeRef?
+        if !interactive { SecKeychainSetUserInteractionAllowed(false) }
         let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if !interactive { SecKeychainSetUserInteractionAllowed(true) }
+        if !interactive && (status == errSecInteractionNotAllowed || status == errSecAuthFailed) {
+            return (nil, "Click Connect to load your Claude limits")
+        }
         if status == errSecItemNotFound { return (nil, "No Claude Code sign-in in Keychain") }
         if status == errSecUserCanceled || status == errSecAuthFailed { return (nil, "Keychain access was not allowed") }
         guard status == errSecSuccess else {
@@ -53,15 +62,8 @@ enum ClaudeLimitsClient {
         return (token, nil)
     }
 
-    /// Runs off the main thread: the Keychain permission prompt blocks the calling thread
-    /// until the user answers, which would otherwise freeze the whole app.
-    static func fetch(completion: @escaping (LimitInfo) -> Void) {
-        DispatchQueue.global(qos: .utility).async { fetchBlocking(completion: completion) }
-    }
-
-    private static func fetchBlocking(completion: @escaping (LimitInfo) -> Void) {
-        let (token, err) = accessToken()
-        guard let token else { DispatchQueue.main.async { completion(LimitInfo(status: err)) }; return }
+    /// Calls Anthropic's usage endpoint with an already-read token. `expired` is true on 401/403.
+    static func fetchUsage(token: String, completion: @escaping (_ info: LimitInfo, _ expired: Bool) -> Void) {
         var req = URLRequest(url: endpoint, timeoutInterval: 15)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
@@ -69,11 +71,13 @@ enum ClaudeLimitsClient {
         req.setValue("ResourceMonitor/1.0", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: req) { data, resp, error in
             var info = LimitInfo()
+            var expired = false
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if error != nil {
                 info.status = "Offline — couldn't reach Anthropic"
             } else if code == 401 || code == 403 {
-                info.status = "Sign-in expired — run claude in Terminal once to refresh it"
+                expired = true
+                info.status = "Sign-in expired — run claude in Terminal once, then click Try Again"
             } else if code != 200 {
                 info.status = "Usage unavailable (HTTP \(code))"
             } else if let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -82,7 +86,7 @@ enum ClaudeLimitsClient {
                 info.asOf = Date()
                 if !info.hasData { info.status = "No limit data for this plan" }
             }
-            DispatchQueue.main.async { completion(info) }
+            DispatchQueue.main.async { completion(info, expired) }
         }.resume()
     }
 
@@ -116,7 +120,7 @@ struct AILimitsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 12) {
             LimitBlock(name: "Claude", color: Palette.claude, info: m.claudeLimits, compact: compact,
-                       connectAction: m.claudeLimitsEnabled ? nil : { m.connectClaudeLimits() })
+                       connectAction: m.claudeNeedsClick ? { m.connectClaudeLimits() } : nil)
             LimitBlock(name: "ChatGPT", color: Palette.chatgpt, info: m.chatgptLimits, compact: compact, connectAction: nil)
         }
     }
@@ -145,9 +149,10 @@ private struct LimitBlock: View {
                 Text("Connect from the menu bar panel or Settings").font(.system(size: 10.5)).foregroundStyle(.secondary)
             } else if let connectAction {
                 HStack {
-                    Text("Show your Claude plan limits").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(info.status ?? "Show your Claude plan limits").font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("Connect…", action: connectAction).controlSize(.small)
+                    Button(m.claudeLimitsEnabled ? "Try Again" : "Connect…", action: connectAction).controlSize(.small)
                         .help("Reads Claude Code's sign-in from your Keychain (macOS will ask) to fetch your 5-hour and 7-day usage from Anthropic.")
                 }
             } else if info.hasData {

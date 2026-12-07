@@ -20,27 +20,52 @@ final class Monitor: ObservableObject {
     @Published var thermal: ProcessInfo.ThermalState = .nominal
     @Published var claude = AIUsage()
     @Published var codex = AIUsage()
-    @Published var claudeLimits = LimitInfo(status: "Not connected")
+    @Published var claudeLimits = LimitInfo(status: "Click Connect to load your Claude limits")
     @Published var aiApps: [AIAppMemory] = []
     private var limitsTimer: Timer?
 
     var claudeLimitsEnabled: Bool { UserDefaults.standard.bool(forKey: "claudeLimitsEnabled") }
 
-    /// User opted in: macOS will show its Keychain permission prompt on first fetch.
-    func connectClaudeLimits() {
-        UserDefaults.standard.set(true, forKey: "claudeLimitsEnabled")
-        claudeLimits = LimitInfo(status: "Connecting…")
-        refreshClaudeLimits()
-    }
-
+    /// Token kept in memory only (never written anywhere). Read from the Keychain at most once per
+    /// launch silently, or when the user clicks Connect / Try Again.
+    private var claudeToken: String?
     private var limitsInFlight = false
 
-    func refreshClaudeLimits() {
+    /// True when limits can only load after a click (not opted in, no token, or token rejected).
+    var claudeNeedsClick: Bool { !claudeLimitsEnabled || (claudeToken == nil && !limitsInFlight && !claudeLimits.hasData) }
+
+    /// User clicked Connect / Try Again — the only path that may show macOS's Keychain prompt.
+    func connectClaudeLimits() {
+        UserDefaults.standard.set(true, forKey: "claudeLimitsEnabled")
+        claudeToken = nil
+        refreshClaudeLimits(userInitiated: true)
+    }
+
+    /// Periodic refresh. Without a cached token it only tries a silent Keychain read (no prompt).
+    func refreshClaudeLimits(userInitiated: Bool = false) {
+        guard claudeLimitsEnabled else { claudeToken = nil; claudeLimits = LimitInfo(status: "Not connected"); return }
         guard !limitsInFlight else { return }
-        guard claudeLimitsEnabled else { claudeLimits = LimitInfo(status: "Not connected"); return }
         limitsInFlight = true
-        if !claudeLimits.hasData { claudeLimits = LimitInfo(status: "Checking… (macOS may ask to allow Keychain access)") }
-        ClaudeLimitsClient.fetch { [weak self] info in self?.claudeLimits = info; self?.limitsInFlight = false }
+        if userInitiated && !claudeLimits.hasData { claudeLimits = LimitInfo(status: "Checking…") }
+        let cached = claudeToken
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var token = cached, err: String?
+            if token == nil { (token, err) = ClaudeLimitsClient.readToken(interactive: userInitiated) }
+            guard let token else {
+                DispatchQueue.main.async {
+                    self?.claudeLimits = LimitInfo(status: err)
+                    self?.limitsInFlight = false
+                }
+                return
+            }
+            ClaudeLimitsClient.fetchUsage(token: token) { info, expired in
+                guard let self else { return }
+                self.claudeToken = expired ? nil : token
+                // Keep showing the last good numbers through a transient network error.
+                if info.hasData || expired || !self.claudeLimits.hasData { self.claudeLimits = info }
+                self.limitsInFlight = false
+            }
+        }
     }
 
     // Histories (oldest → newest), always `historyLength` long

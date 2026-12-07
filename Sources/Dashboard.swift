@@ -1102,8 +1102,8 @@ private struct AIPage: View {
             }
             if kind == .claude {
                 LimitsLeftPanel(name: "Plan usage left", color: color, info: m.claudeLimits, large: true,
-                                connect: m.claudeLimitsEnabled ? nil : { m.connectClaudeLimits() },
-                                retry: { m.refreshClaudeLimits() },
+                                connect: m.claudeNeedsClick && !m.claudeLimitsEnabled ? { m.connectClaudeLimits() } : nil,
+                                retry: { m.connectClaudeLimits() },
                                 note: "From Anthropic, for your Claude plan (shared by Claude Code and claude.ai).")
                 ClaudeSession(u: u, color: color)
             } else {
@@ -1375,8 +1375,8 @@ private struct AIUsageLeftOverview: View {
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
             OverviewLimit(page: .claude, select: select, info: m.claudeLimits,
-                          connect: m.claudeLimitsEnabled ? nil : { m.connectClaudeLimits() },
-                          retry: { m.refreshClaudeLimits() })
+                          connect: m.claudeNeedsClick && !m.claudeLimitsEnabled ? { m.connectClaudeLimits() } : nil,
+                          retry: { m.connectClaudeLimits() })
             OverviewLimit(page: .chatgpt, select: select, info: m.chatgptLimits, plan: m.codex.plan)
         }
     }

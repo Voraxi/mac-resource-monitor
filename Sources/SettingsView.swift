@@ -139,14 +139,14 @@ private struct AISettings: View {
         Form {
             Section {
                 Toggle("Show Claude plan limits", isOn: $claudeLimitsEnabled)
-                    .onChange(of: claudeLimitsEnabled) { _, _ in m.refreshClaudeLimits() }
+                    .onChange(of: claudeLimitsEnabled) { _, on in if on { m.connectClaudeLimits() } else { m.refreshClaudeLimits() } }
                 if claudeLimitsEnabled, let status = m.claudeLimits.status {
                     LabeledContent("Status", value: status)
                 }
             } header: {
                 Text("Claude")
             } footer: {
-                Text("Reads Claude Code's sign-in from your Keychain (macOS will ask for permission) to fetch your 5-hour and 7-day usage from Anthropic. The sign-in is never changed or sent anywhere else.")
+                Text("Reads Claude Code's sign-in from your Keychain (macOS asks once — choose Always Allow; the app never asks again unless you click Connect) to fetch your 5-hour and 7-day usage from Anthropic. The sign-in is never changed or sent anywhere else.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
