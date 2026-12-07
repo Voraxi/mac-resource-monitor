@@ -15,6 +15,12 @@ extension Monitor {
                 fiveHourReset: l.fiveHour?.resetsAt, weeklyReset: l.weekly?.resetsAt, status: l.status)
         }
         let split = memorySplit
+        func detail(_ u: AIUsage) -> WidgetSnapshot.AIDetail {
+            .init(model: u.model, effort: u.effort, speed: u.speed, source: u.source, mode: u.mode,
+                  activeSessions: u.activeSessions, todayTokens: u.today, todayOutput: u.todayOutput,
+                  weekTokens: u.week, daily: u.daily, sessionTokens: u.blockTokens, sessionEnds: u.blockEnds,
+                  lastActivity: u.lastActivity, plan: u.plan)
+        }
         return WidgetSnapshot(
             date: Date(), cpu: cpu.total, gpu: gpu,
             cpuHistory: Monitor.recent(cpuHistory), memHistory: Monitor.recent(memHistory),
@@ -26,7 +32,8 @@ extension Monitor {
                                        systemLoad: b.systemLoad, batteryPower: b.batteryPower,
                                        adapterIn: b.systemPowerIn) : nil,
             claude: limits(claudeLimits), chatgpt: limits(chatgptLimits),
-            diskFree: disk.free, diskTotal: disk.total)
+            diskFree: disk.free, diskTotal: disk.total,
+            claudeInfo: detail(claude), chatgptInfo: detail(codex))
     }
 
     func startWidgetSnapshots() {

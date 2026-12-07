@@ -66,15 +66,6 @@ struct BatteryWidget: Widget {
     }
 }
 
-struct AIUsageWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "AIUsage", provider: SnapshotProvider()) { AIUsageView(entry: $0) }
-            .configurationDisplayName("AI usage left")
-            .description("Claude and ChatGPT 5-hour and 7-day limits, as % left.")
-            .supportedFamilies([.systemSmall, .systemMedium])
-    }
-}
-
 // MARK: - Building blocks
 
 private struct WRing: View {
@@ -331,68 +322,5 @@ struct BatteryView: View {
             }
         }
         .containerBackground(.fill.tertiary, for: .widget)
-    }
-}
-
-// MARK: - AI usage
-
-struct AIUsageView: View {
-    var entry: SnapshotEntry
-    @Environment(\.widgetFamily) private var family
-    var body: some View {
-        let s = entry.snapshot
-        VStack(alignment: .leading, spacing: 8) {
-            Header(title: "AI usage left", symbol: "sparkles", entry: entry)
-            if family == .systemSmall {
-                LimitRow(name: "Claude", color: Palette.claude, limits: s.claude, compact: true)
-                LimitRow(name: "ChatGPT", color: Palette.chatgpt, limits: s.chatgpt, compact: true)
-            } else {
-                HStack(alignment: .top, spacing: 14) {
-                    LimitRow(name: "Claude", color: Palette.claude, limits: s.claude, compact: false)
-                    LimitRow(name: "ChatGPT", color: Palette.chatgpt, limits: s.chatgpt, compact: false)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .containerBackground(.fill.tertiary, for: .widget)
-    }
-}
-
-private struct LimitRow: View {
-    var name: String
-    var color: Color
-    var limits: WidgetSnapshot.Limits
-    var compact: Bool
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Circle().fill(color).frame(width: 7, height: 7)
-                Text(name).font(.system(size: 12, weight: .semibold))
-            }
-            if limits.hasData {
-                meter("5-hour", limits.fiveHourLeft, limits.fiveHourReset)
-                meter("7-day", limits.weeklyLeft, limits.weeklyReset)
-            } else {
-                Text(limits.status ?? "Not connected").font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(2)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func meter(_ label: String, _ left: Double?, _ reset: Date?) -> some View {
-        let v = left ?? 0
-        let tint: Color = v <= 10 ? .red : v <= 30 ? .orange : color
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(label).font(.system(size: 10.5)).foregroundStyle(.secondary)
-                Spacer()
-                Text(left == nil ? "—" : "\(Int(v.rounded()))% left")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(tint)
-            }
-            WBar(segments: [(v, tint)], total: 100, height: 5)
-            if !compact, let reset, reset > .now {
-                (Text("resets ") + Text(reset, style: .relative)).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-            }
-        }
     }
 }

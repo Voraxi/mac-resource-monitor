@@ -11,7 +11,7 @@ struct SettingsView: View {
             MenuBarSettings()
                 .tabItem { Label("Menu Bar", systemImage: "menubar.rectangle") }
             WidgetSettings()
-                .tabItem { Label("Widget", systemImage: "rectangle.on.rectangle") }
+                .tabItem { Label("Widgets", systemImage: "square.grid.2x2") }
             AISettings()
                 .tabItem { Label("AI", systemImage: "sparkle") }
         }
@@ -98,33 +98,22 @@ private struct MenuBarSettings: View {
     }
 }
 
+/// The app's widgets are real macOS widgets now, so there's nothing to configure here —
+/// this tab explains where to find them.
 private struct WidgetSettings: View {
-    @AppStorage("showWidget") private var showWidget = true
-    @AppStorage("widgetStyle") private var widgetStyle = "detailed"
-    @AppStorage("widgetLocked") private var widgetLocked = false
-    @AppStorage("widgetOnTop") private var widgetOnTop = false
-    @AppStorage("widgetShowAI") private var widgetShowAI = true
-
     var body: some View {
         Form {
             Section {
-                Toggle("Show desktop widget", isOn: $showWidget)
-            }
-            Section {
-                Picker("Style", selection: $widgetStyle) {
-                    Text("Compact").tag("compact")
-                    Text("Detailed").tag("detailed")
-                }
-                .pickerStyle(.segmented)
-                Toggle("Show Claude and ChatGPT usage", isOn: $widgetShowAI)
-                    .disabled(widgetStyle != "detailed")
-                Toggle("Lock position", isOn: $widgetLocked)
-                Toggle("Keep above other windows", isOn: $widgetOnTop)
+                LabeledContent("System", value: "CPU, GPU, memory, battery")
+                LabeledContent("Memory & AI apps", value: "RAM and what AI apps use")
+                LabeledContent("Battery", value: "Charge, power flow, health")
+                LabeledContent("AI usage", value: "Model, effort, limits left")
+            } header: {
+                Text("Available widgets")
             } footer: {
-                Text("Drag the widget to move it. Right-click it for these options too.")
+                Text("To add one, right-click your desktop and choose Edit Widgets…, or open Notification Center and click Edit Widgets. Search for Resource Monitor. Right-click a placed widget and choose Edit to pick what it shows, such as Claude only. Widgets refresh about every 5 minutes while this app is running.")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            .disabled(!showWidget)
         }
         .formStyle(.grouped)
         .frame(height: 330)

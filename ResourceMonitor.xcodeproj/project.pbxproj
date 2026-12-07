@@ -19,7 +19,6 @@
 		5A81120520E64B38B1F82A92 /* AIUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F308147184E6E94B5E3319F /* AIUsage.swift */; };
 		63D37B9D6AF4B6C20A82A8F9 /* AIAppsMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F075B90EBBAB9F0826EBA759 /* AIAppsMemory.swift */; };
 		64C6FB988569C1DE8C5D61D2 /* Stats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 703845C208514D8039422892 /* Stats.swift */; };
-		715262ECDDC868F616A7A3CB /* Widget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32BBB38A25DF796C4977407E /* Widget.swift */; };
 		7BB4560FF7BD9E20C11B5294 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2E0CAA14BDBF0D62EE2938D /* Palette.swift */; };
 		7D05C5FCB14DF37808BD3819 /* Monitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8F0EE25039A9A3735BA70BC /* Monitor.swift */; };
 		8612ACD3111A94639E9AA784 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ABC2B66AFC10DAD845DC540 /* Dashboard.swift */; };
@@ -29,6 +28,7 @@
 		E3A67B3EBCE72415C48D1517 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = E78E640A7D55335799FF2A10 /* AppIcon.icns */; };
 		F1C0832C7897A9C8B3CA9D45 /* SMC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F94AF3513A6E3F7B7F1AA8E /* SMC.swift */; };
 		FBE57F304CBB847B6EEB1479 /* AILimits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92A3432F22C559E1DE935207 /* AILimits.swift */; };
+		FC392305F29752B0E83AE404 /* AIWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7BB29AB75AFA3AA620EA6B /* AIWidget.swift */; };
 		FE9B4A546BFCFFADCA941F79 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 712CAB50BF20A8B425B5649A /* Components.swift */; };
 /* End PBXBuildFile section */
 
@@ -59,9 +59,9 @@
 /* Begin PBXFileReference section */
 		0BBF918A29BE7413FA8B3CC6 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		122CE8E58CC6703DB3B57445 /* ResourceWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ResourceWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A7BB29AB75AFA3AA620EA6B /* AIWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIWidget.swift; sourceTree = "<group>"; };
 		2B34950AC69C8D4EB1E0C4FC /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
 		2BB2AE3645030D2C3DD293F5 /* AIUsageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIUsageViews.swift; sourceTree = "<group>"; };
-		32BBB38A25DF796C4977407E /* Widget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widget.swift; sourceTree = "<group>"; };
 		3ABC2B66AFC10DAD845DC540 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		490B92E86C46D280DD8382E1 /* Fmt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fmt.swift; sourceTree = "<group>"; };
 		64467C845ABAC4F938D3C264 /* ResourceWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceWidgets.swift; sourceTree = "<group>"; };
@@ -104,6 +104,7 @@
 		564A3B29BB82A4084E18920A /* Widgets */ = {
 			isa = PBXGroup;
 			children = (
+				1A7BB29AB75AFA3AA620EA6B /* AIWidget.swift */,
 				64467C845ABAC4F938D3C264 /* ResourceWidgets.swift */,
 			);
 			path = Widgets;
@@ -133,7 +134,6 @@
 				7F94AF3513A6E3F7B7F1AA8E /* SMC.swift */,
 				A6E05DFCA346EB106860EBBB /* SnapshotWriter.swift */,
 				703845C208514D8039422892 /* Stats.swift */,
-				32BBB38A25DF796C4977407E /* Widget.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -243,6 +243,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FC392305F29752B0E83AE404 /* AIWidget.swift in Sources */,
 				18B775A926D1810EBD9015B8 /* Fmt.swift in Sources */,
 				7BB4560FF7BD9E20C11B5294 /* Palette.swift in Sources */,
 				190F08761D8EBFF2626E9702 /* ResourceWidgets.swift in Sources */,
@@ -269,7 +270,6 @@
 				1781768318C99841FCCBDF5A /* SettingsView.swift in Sources */,
 				0BCE065CB98877FFB975ECB1 /* SnapshotWriter.swift in Sources */,
 				64C6FB988569C1DE8C5D61D2 /* Stats.swift in Sources */,
-				715262ECDDC868F616A7A3CB /* Widget.swift in Sources */,
 				A199FBCC938D1922EE14843F /* WidgetSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

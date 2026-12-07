@@ -33,6 +33,13 @@ struct AIUsage {
     var secondary: RateWindow?
     var rateLimitsAsOf: Date?
     var plan: String?
+    // What's running now (from the newest log)
+    var model: String?           // e.g. "Opus 5.5"
+    var effort: String?          // e.g. "High"
+    var speed: String?           // "Standard" / "Fast"
+    var source: String?          // "Desktop app" / "CLI" / "Codex app"
+    var mode: String?            // permission / approval mode
+    var activeSessions = 0       // logs written in the last 10 min
 }
 
 final class AIUsageReader {
@@ -84,6 +91,83 @@ final class AIUsageReader {
         return result
     }
 
+    // MARK: Current details (model, effort, …)
+
+    /// Reads the last ~4 MB of a log as text (newest lines are at the end).
+    private func tail(_ url: URL, bytes: Int = 4_000_000) -> String {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return "" }
+        defer { try? h.close() }
+        let size = (try? h.seekToEnd()) ?? 0
+        try? h.seek(toOffset: size > UInt64(bytes) ? size - UInt64(bytes) : 0)
+        let data = (try? h.readToEnd()) ?? Data()
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private func lastMatch(_ pattern: String, in text: String) -> String? {
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let ns = text as NSString
+        guard let m = re.matches(in: text, range: NSRange(location: 0, length: ns.length)).last, m.numberOfRanges > 1 else { return nil }
+        return ns.substring(with: m.range(at: 1))
+    }
+
+    private func newest(_ files: [URL]) -> (URL?, Int) {
+        let dated = files.compactMap { f -> (URL, Date)? in
+            guard let d = try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
+            return (f, d)
+        }
+        let active = dated.filter { Date().timeIntervalSince($0.1) < 600 }.count
+        return (dated.max { $0.1 < $1.1 }?.0, active)
+    }
+
+    static func prettyModel(_ m: String) -> String {
+        // claude-opus-5-5 → Opus 5.5 ; gpt-6.1-sol → GPT-6.1 Sol
+        var s = m.replacingOccurrences(of: "claude-", with: "")
+        if let r = s.range(of: #"-\d{8}$"#, options: .regularExpression) { s.removeSubrange(r) }
+        if s.hasPrefix("gpt-") {
+            let parts = s.split(separator: "-").map(String.init)
+            return (["GPT-" + (parts.count > 1 ? parts[1] : "")] + parts.dropFirst(2).map { $0.capitalized }).joined(separator: " ")
+        }
+        let parts = s.split(separator: "-").map(String.init)
+        guard let family = parts.first else { return m }
+        let version = parts.dropFirst().joined(separator: ".")
+        return family.capitalized + (version.isEmpty ? "" : " " + version)
+    }
+
+    private func claudeDetails(into u: inout AIUsage, files: [URL]) {
+        let (file, active) = newest(files)
+        u.activeSessions = active
+        guard let file else { return }
+        let t = tail(file)
+        if let m = lastMatch(#""model":"(claude-[a-z0-9.-]+)""#, in: t) { u.model = Self.prettyModel(m) }
+        if let e = lastMatch(#""output_config":\{[^}]*"effort":"([a-z]+)""#, in: t) { u.effort = e.capitalized }
+        if let sp = lastMatch(#""speed":"([a-z]+)""#, in: t) { u.speed = sp.capitalized }
+        if let ep = lastMatch(#""entrypoint":"([a-z-]+)""#, in: t) {
+            u.source = ep == "claude-desktop" ? "Desktop app" : ep == "cli" ? "CLI" : ep.replacingOccurrences(of: "-", with: " ").capitalized
+        }
+        if let pm = lastMatch(#""permissionMode":"([A-Za-z]+)""#, in: t) {
+            let names = ["default": "Ask", "acceptEdits": "Accept edits", "plan": "Plan", "auto": "Auto", "bypassPermissions": "Bypass"]
+            u.mode = names[pm] ?? pm
+        }
+    }
+
+    private func codexDetails(into u: inout AIUsage, files: [URL]) {
+        let (file, active) = newest(files)
+        u.activeSessions = active
+        guard let file else { return }
+        let t = tail(file, bytes: 2_000_000)
+        guard let line = t.split(separator: "\n").last(where: { $0.contains("\"turn_context\"") }),
+              let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+              let p = obj["payload"] as? [String: Any] else { return }
+        let settings = (p["collaboration_mode"] as? [String: Any])?["settings"] as? [String: Any]
+        if let m = (p["model"] as? String) ?? (settings?["model"] as? String) { u.model = Self.prettyModel(m) }
+        if let e = (p["effort"] as? String) ?? (settings?["reasoning_effort"] as? String) { u.effort = e.capitalized }
+        if let a = p["approval_policy"] as? String {
+            let names = ["never": "Full auto", "on-request": "Ask when needed", "on-failure": "Ask on failure", "untrusted": "Ask always"]
+            u.mode = names[a] ?? a
+        }
+        u.source = "Codex"
+    }
+
     // MARK: Claude
 
     func readClaude() -> AIUsage {
@@ -115,6 +199,7 @@ final class AIUsageReader {
         }
         var u = aggregate(entries)
         u.available = !entries.isEmpty || fm.fileExists(atPath: ("~/.claude/projects" as NSString).expandingTildeInPath)
+        claudeDetails(into: &u, files: recentFiles(in: ["~/.claude/projects"], days: 2))
         // 5-hour session blocks (same rule Claude's limits use: window starts at first message, rounded to the hour)
         let sorted = entries.sorted { $0.date < $1.date }
         var blockStart: Date?, blockTokens = 0.0, lastDate: Date?
@@ -171,6 +256,7 @@ final class AIUsageReader {
         }
         var u = aggregate(entries)
         u.available = !files.isEmpty || fm.fileExists(atPath: ("~/.codex" as NSString).expandingTildeInPath)
+        codexDetails(into: &u, files: files)
         if let (date, rl) = latestLimits {
             func win(_ k: String) -> RateWindow? {
                 guard let w = rl[k] as? [String: Any] else { return nil }

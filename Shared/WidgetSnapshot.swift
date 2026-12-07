@@ -32,6 +32,24 @@ struct WidgetSnapshot: Codable {
         var hasData: Bool { fiveHourLeft != nil || weeklyLeft != nil }
     }
 
+    /// What's running for one AI service, from its local logs.
+    struct AIDetail: Codable {
+        var model: String?
+        var effort: String?
+        var speed: String?
+        var source: String?
+        var mode: String?
+        var activeSessions: Int
+        var todayTokens: Double
+        var todayOutput: Double
+        var weekTokens: Double
+        var daily: [Double]          // 7 days, oldest → today
+        var sessionTokens: Double    // current 5-hour block (Claude)
+        var sessionEnds: Date?
+        var lastActivity: Date?
+        var plan: String?
+    }
+
     var date: Date
     var cpu: Double                  // 0…1
     var gpu: Double
@@ -47,6 +65,8 @@ struct WidgetSnapshot: Codable {
     var chatgpt: Limits
     var diskFree: Double
     var diskTotal: Double
+    var claudeInfo: AIDetail?        // optional so older snapshots still decode
+    var chatgptInfo: AIDetail?
 
     var memFraction: Double { memTotal > 0 ? memUsed / memTotal : 0 }
     var aiFraction: Double { memTotal > 0 ? aiMemory / memTotal : 0 }
@@ -105,5 +125,13 @@ struct WidgetSnapshot: Codable {
                        weeklyReset: Date().addingTimeInterval(3 * 86400)),
         chatgpt: Limits(fiveHourLeft: 100, weeklyLeft: 98, fiveHourReset: nil,
                         weeklyReset: Date().addingTimeInterval(3 * 86400)),
-        diskFree: 40 * 1_000_000_000, diskTotal: 494 * 1_000_000_000)
+        diskFree: 40 * 1_000_000_000, diskTotal: 494 * 1_000_000_000,
+        claudeInfo: AIDetail(model: "Opus 5.5", effort: "High", speed: "Standard", source: "Desktop app", mode: "Auto",
+                             activeSessions: 2, todayTokens: 49_700_000, todayOutput: 412_000, weekTokens: 96_000_000,
+                             daily: [4e6, 9e6, 0, 12e6, 6e6, 15e6, 49.7e6], sessionTokens: 31_000_000,
+                             sessionEnds: Date().addingTimeInterval(2.2 * 3600), lastActivity: Date(), plan: nil),
+        chatgptInfo: AIDetail(model: "GPT-6.1 Sol", effort: "Medium", speed: nil, source: "Codex", mode: "Ask when needed",
+                              activeSessions: 0, todayTokens: 225_000, todayOutput: 18_000, weekTokens: 1_900_000,
+                              daily: [2e5, 4e5, 1e5, 6e5, 2e5, 1.7e5, 2.25e5], sessionTokens: 0, sessionEnds: nil,
+                              lastActivity: Date().addingTimeInterval(-16 * 3600), plan: "plus"))
 }

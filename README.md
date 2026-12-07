@@ -30,7 +30,8 @@ All of this is read locally from IOKit, Mach, sysctl, CoreWLAN and your own log 
 - **App window** (open it from Launchpad, Spotlight or the Dock, or press ⌘0): a sidebar with a page per area and full charts with axes. Settings are under ⌘,.
 
 - **Menu bar:** a compact readout (pick which stats in ⚙︎ settings). Click it for the full panel with graphs.
-- **Desktop widget:** a translucent panel that sits on the desktop under your windows. Drag it to move it. Right-click it to lock, keep it on top, switch between Compact and Detailed, toggle AI usage, or hide it.
+- **Desktop widget (removed):** replaced by real macOS widgets, see below.
+- **Old desktop widget:** a translucent panel that sits on the desktop under your windows. Drag it to move it. Right-click it to lock, keep it on top, switch between Compact and Detailed, toggle AI usage, or hide it.
 
 ## Build & run
 
@@ -40,7 +41,7 @@ All of this is read locally from IOKit, Mach, sysctl, CoreWLAN and your own log 
 ./build-xcode.sh install
 ```
 
-It adds four widgets you can pick under **Edit Widgets**: System, Memory & AI apps, Battery and AI usage left. They refresh about every 5 minutes, which is as often as macOS allows; the app has to be running to feed them.
+It adds four widgets you can pick under **Edit Widgets**: System, Memory & AI apps, Battery and **AI usage**. The AI usage widget shows the model, effort, speed, where it's running, tokens and 5-hour / 7-day limits left. Right-click it › Edit to show Claude only, ChatGPT only, or both. They refresh about every 5 minutes, which is as often as macOS allows; the app has to be running to feed them.
 
 **Without Xcode (app only, no gallery widgets):**
 

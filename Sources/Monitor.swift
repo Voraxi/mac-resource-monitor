@@ -178,13 +178,8 @@ enum Defaults {
     static func register() {
         UserDefaults.standard.register(defaults: [
             "refreshInterval": 2.0,
-            "showWidget": true,
             "showDockIcon": true,
             "claudeLimitsEnabled": false,
-            "widgetLocked": false,
-            "widgetOnTop": false,
-            "widgetStyle": "detailed", // "compact" | "detailed"
-            "widgetShowAI": true,
             "mbCPU": true, "mbGPU": false, "mbRAM": true, "mbNet": false, "mbBattery": true, "mbPower": false,
         ])
     }

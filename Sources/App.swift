@@ -8,7 +8,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                name: UserDefaults.didChangeNotification, object: nil)
         Monitor.shared.start()
         Monitor.shared.startWidgetSnapshots()
-        WidgetController.shared.start()
     }
 
     /// Clicking the Dock icon (or opening the app again from Finder/Spotlight) brings up the dashboard.
