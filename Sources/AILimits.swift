@@ -28,23 +28,40 @@ enum ClaudeLimitsClient {
         ]
         var out: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &out)
-        if status == errSecItemNotFound { return (nil, "Sign in to Claude Code first") }
+        if status == errSecItemNotFound { return (nil, "No Claude Code sign-in in Keychain") }
         if status == errSecUserCanceled || status == errSecAuthFailed { return (nil, "Keychain access was not allowed") }
-        guard status == errSecSuccess, let data = out as? Data,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let oauth = json["claudeAiOauth"] as? [String: Any],
-              let token = oauth["accessToken"] as? String else {
-            return (nil, "Couldn't read Claude Code sign-in")
+        guard status == errSecSuccess else {
+            let msg = (SecCopyErrorMessageString(status, nil) as String?) ?? "unknown"
+            return (nil, "Keychain error \(status): \(msg)")
+        }
+        guard let data = out as? Data else { return (nil, "Keychain returned no data") }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return (nil, "Sign-in data isn't JSON (\(data.count) bytes)")
+        }
+        // Report key *names* only (never values) so a format change is diagnosable.
+        guard let oauth = json["claudeAiOauth"] as? [String: Any] else {
+            // Claude Code inside the Claude desktop app signs in through the app, so its Keychain
+            // entry only holds MCP logins. A one-time `/login` in the Claude Code CLI adds the token.
+            return (nil, "Claude Code is signed in through the Claude desktop app, which doesn't share its sign-in. Install the Claude Code CLI, run claude in Terminal and sign in once, then click Try Again.")
+        }
+        guard let token = oauth["accessToken"] as? String else {
+            return (nil, "No access token (keys: \(oauth.keys.sorted().joined(separator: ", ")))")
         }
         if let exp = (oauth["expiresAt"] as? NSNumber)?.doubleValue, exp / 1000 < Date().timeIntervalSince1970 {
-            return (nil, "Sign-in expired — open Claude Code to refresh")
+            return (nil, "Sign-in expired — run claude in Terminal once to refresh it")
         }
         return (token, nil)
     }
 
+    /// Runs off the main thread: the Keychain permission prompt blocks the calling thread
+    /// until the user answers, which would otherwise freeze the whole app.
     static func fetch(completion: @escaping (LimitInfo) -> Void) {
+        DispatchQueue.global(qos: .utility).async { fetchBlocking(completion: completion) }
+    }
+
+    private static func fetchBlocking(completion: @escaping (LimitInfo) -> Void) {
         let (token, err) = accessToken()
-        guard let token else { completion(LimitInfo(status: err)); return }
+        guard let token else { DispatchQueue.main.async { completion(LimitInfo(status: err)) }; return }
         var req = URLRequest(url: endpoint, timeoutInterval: 15)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
@@ -56,7 +73,7 @@ enum ClaudeLimitsClient {
             if error != nil {
                 info.status = "Offline — couldn't reach Anthropic"
             } else if code == 401 || code == 403 {
-                info.status = "Sign-in expired — open Claude Code to refresh"
+                info.status = "Sign-in expired — run claude in Terminal once to refresh it"
             } else if code != 200 {
                 info.status = "Usage unavailable (HTTP \(code))"
             } else if let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {

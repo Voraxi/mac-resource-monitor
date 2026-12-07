@@ -21,6 +21,7 @@ final class Monitor: ObservableObject {
     @Published var claude = AIUsage()
     @Published var codex = AIUsage()
     @Published var claudeLimits = LimitInfo(status: "Not connected")
+    @Published var aiApps: [AIAppMemory] = []
     private var limitsTimer: Timer?
 
     var claudeLimitsEnabled: Bool { UserDefaults.standard.bool(forKey: "claudeLimitsEnabled") }
@@ -32,9 +33,14 @@ final class Monitor: ObservableObject {
         refreshClaudeLimits()
     }
 
+    private var limitsInFlight = false
+
     func refreshClaudeLimits() {
+        guard !limitsInFlight else { return }
         guard claudeLimitsEnabled else { claudeLimits = LimitInfo(status: "Not connected"); return }
-        ClaudeLimitsClient.fetch { [weak self] info in self?.claudeLimits = info }
+        limitsInFlight = true
+        if !claudeLimits.hasData { claudeLimits = LimitInfo(status: "Checking… (macOS may ask to allow Keychain access)") }
+        ClaudeLimitsClient.fetch { [weak self] info in self?.claudeLimits = info; self?.limitsInFlight = false }
     }
 
     // Histories (oldest → newest), always `historyLength` long
@@ -102,6 +108,7 @@ final class Monitor: ObservableObject {
         battery = sampleBattery()
         net = netSampler.sample()
         disk = diskSampler.sample()
+        aiApps = AIAppsSampler.sample()
         uptime = systemUptime()
         thermal = ProcessInfo.processInfo.thermalState
 

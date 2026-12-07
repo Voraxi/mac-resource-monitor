@@ -294,6 +294,8 @@ private struct MemoryCard: View {
                 Stat(label: "Swap used", value: Fmt.gib(mem.swapUsed))
                 Stat(label: "Swap size", value: Fmt.gib(mem.swapTotal))
             }
+            Divider().opacity(0.4)
+            AIAppsMemoryView()
         }
     }
 }

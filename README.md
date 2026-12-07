@@ -15,7 +15,7 @@ A native macOS app for your Mac's vitals. It has a full window, a menu bar reado
 |---|---|
 | **CPU** | Total, user and system load, load averages, per-core bars split into E-cores and P-cores, history graph |
 | **GPU** | Utilization and history |
-| **Memory** | App, wired, compressed and cached breakdown, memory pressure, swap, history |
+| **Memory** | App, wired, compressed and cached breakdown, memory pressure, swap, history, and an **AI apps** section showing the RAM used by Claude, Claude Code, ChatGPT, Codex, Gemini, Ollama and LM Studio (all helper processes summed) |
 | **Battery** (AlDente-style) | Charge, state, time remaining, power flow (adapter → system ↔ battery, in watts), health, cycle count, temperature, voltage, amperage, design/max/full/current capacity in mAh, per-cell voltages, adapter wattage, voltage and current, serial |
 | **Network / Wi-Fi** | Download and upload speed graph, totals, SSID, RSSI, noise, SNR, Tx rate, channel, band, PHY mode, IP |
 | **Disk** | Used and free space, read and write throughput graph |
@@ -46,6 +46,6 @@ Requires macOS 14+ and the Xcode Command Line Tools (`xcode-select --install`).
 ## Notes
 
 - **Wi-Fi name:** macOS hides the SSID from apps that don't have Location access. Everything else about Wi-Fi works without it.
-- **Claude limits (opt-in):** click **Connect…** (or turn it on in Settings › AI). The app then reads Claude Code's sign-in from your Keychain, and macOS asks you to allow that. It fetches your 5-hour and 7-day usage from Anthropic, the same data Claude Code's `/usage` shows. The sign-in is never refreshed, changed or sent anywhere else. If it has expired, open Claude Code once.
+- **Claude limits (opt-in):** these need a Claude Code **CLI** sign-in. If you only use Claude Code inside the Claude desktop app, install the CLI, run `claude` once and sign in. click **Connect…** (or turn it on in Settings › AI). The app then reads Claude Code's sign-in from your Keychain, and macOS asks you to allow that. It fetches your 5-hour and 7-day usage from Anthropic, the same data Claude Code's `/usage` shows. The sign-in is never refreshed, changed or sent anywhere else. If it has expired, open Claude Code once.
 - **ChatGPT limits** come from Codex's local logs, so they update whenever Codex runs.
 - **Native WidgetKit widget:** a real Notification Center/desktop widget needs a full Xcode project with an app extension. The floating desktop panel gives the same effect without one.

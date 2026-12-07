@@ -693,6 +693,9 @@ private struct MemoryPage: View {
             ChartCard(title: "Memory used", current: Fmt.pct(mem.usedFraction),
                       summary: "Average \(Fmt.pct(avg)) recently", color: Palette.ram,
                       chart: TimeChart(series: [SeriesSpec(name: "Used", values: m.memHistory, color: Palette.ram)], yMax: 1))
+            Panel {
+                AIAppsMemoryView()
+            }
             DetailList(title: "Details", rows: [
                 ("Physical memory", Fmt.gib(mem.total)),
                 ("Used (app + wired + compressed)", Fmt.gib(mem.used)),
