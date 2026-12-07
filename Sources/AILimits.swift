@@ -152,7 +152,7 @@ private struct LimitBlock: View {
                     Text(info.status ?? "Show your Claude plan limits").font(.system(size: 11)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button(m.claudeLimitsEnabled ? "Try Again" : "Connect…", action: connectAction).controlSize(.small)
+                    Button(UserDefaults.standard.bool(forKey: "claudeLimitsEnabled") ? "Try Again" : "Connect…", action: connectAction).controlSize(.small)
                         .help("Reads Claude Code's sign-in from your Keychain (macOS will ask) to fetch your 5-hour and 7-day usage from Anthropic.")
                 }
             } else if info.hasData {
