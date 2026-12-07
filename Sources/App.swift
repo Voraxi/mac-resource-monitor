@@ -25,6 +25,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// Which dashboard page to show; set by widget links (resourcemonitor://battery etc.).
+final class DashboardRouter: ObservableObject {
+    static let shared = DashboardRouter()
+    @Published var requested: String?
+}
+
 /// Lets AppKit code (Dock reopen, widget menu) open SwiftUI windows.
 enum WindowOpener {
     static var action: OpenWindowAction?
@@ -46,8 +52,11 @@ struct ResourceMonitorApp: App {
             DashboardView()
                 .environmentObject(monitor)
                 .frame(minWidth: 820, minHeight: 560)
+                // Widget clicks open resourcemonitor://<page> (HIG widgets.md: open the app at the right location).
+                .onOpenURL { url in DashboardRouter.shared.requested = url.host ?? url.lastPathComponent }
         }
         .defaultSize(width: 1120, height: 740)
+        .handlesExternalEvents(matching: ["resourcemonitor"])
         .keyboardShortcut("0", modifiers: .command)
 
         Settings {
@@ -57,24 +66,24 @@ struct ResourceMonitorApp: App {
         MenuBarExtra {
             PanelView().environmentObject(monitor)
         } label: {
-            MenuBarLabel().environmentObject(monitor)
+            MenuBarLabel()
         }
         .menuBarExtraStyle(.window)
     }
 }
 
+/// Only the menu bar string, published only when it actually changes. Observing the whole
+/// Monitor here made the status item re-measure itself every tick (measurable energy cost).
+final class MenuBarModel: ObservableObject {
+    static let shared = MenuBarModel()
+    @Published var text = "◉"
+}
+
 struct MenuBarLabel: View {
-    @EnvironmentObject var m: Monitor
+    @ObservedObject private var model = MenuBarModel.shared
     @Environment(\.openWindow) private var openWindow
-    // Re-render when toggles change
-    @AppStorage("mbCPU") var a = true
-    @AppStorage("mbGPU") var b = false
-    @AppStorage("mbRAM") var c = true
-    @AppStorage("mbNet") var d = false
-    @AppStorage("mbBattery") var e = true
-    @AppStorage("mbPower") var f = false
     var body: some View {
-        Text(m.menuBarText)
+        Text(model.text)
             .monospacedDigit()
             .onAppear { WindowOpener.action = openWindow }
     }

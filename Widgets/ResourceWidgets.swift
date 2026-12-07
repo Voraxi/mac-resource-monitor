@@ -89,7 +89,9 @@ private struct WRing: View {
                         .rotationEffect(.degrees(-90))
                 }
                 Text(text).font(.system(size: size * 0.25, weight: .semibold, design: .rounded))
-                    .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1).padding(.horizontal, size * 0.14)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())   // widgets.md: animate data updates
+                    .minimumScaleFactor(0.6).lineLimit(1).padding(.horizontal, size * 0.14)
             }
             .frame(width: size, height: size)
             Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
@@ -153,9 +155,9 @@ private struct Header: View {
             Text(title).font(.system(size: 12, weight: .semibold))
             Spacer(minLength: 0)
             if entry.isStale {
-                Text("Open app").font(.system(size: 10)).foregroundStyle(.orange)
+                Text("Open app").font(.system(size: 11)).foregroundStyle(.orange)
             } else {
-                Text(entry.snapshot.date, style: .relative).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(entry.snapshot.date, style: .relative).font(.system(size: 11)).foregroundStyle(.secondary)
                     .monospacedDigit().lineLimit(1)
             }
         }
@@ -164,73 +166,149 @@ private struct Header: View {
 
 private func batteryColor(_ b: WidgetSnapshot.Battery) -> Color { Palette.battery(b.percent, charging: b.isCharging) }
 
+// MARK: - Shared chrome
+
+/// Full-bleed background in semantic colors (light and dark), so the widget reads as one
+/// surface instead of a grey frame around content (widgets.md › Support light and dark appearances).
+struct WidgetBackground: View {
+    var body: some View {
+        LinearGradient(colors: [Color(nsColor: .controlBackgroundColor), Color(nsColor: .windowBackgroundColor)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+}
+
+extension View {
+    /// Fill the whole widget (no dead bands), use the shared background, and deep link into the app
+    /// (widgets.md › Ensure that a widget interaction opens your app at the right location).
+    func widgetChrome(_ link: String) -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .containerBackground(for: .widget) { WidgetBackground() }
+            .widgetURL(URL(string: link))
+    }
+}
+
 // MARK: - System
 
 struct SystemView: View {
     var entry: SnapshotEntry
-    @Environment(\.widgetFamily) private var family
+    var familyOverride: WidgetFamily? = nil
+    @Environment(\.widgetFamily) private var envFamily
+    private var family: WidgetFamily { familyOverride ?? envFamily }
+
     var body: some View {
         let s = entry.snapshot
-        VStack(alignment: .leading, spacing: 10) {
-            if family != .systemSmall { Header(title: "System", symbol: "gauge.with.dots.needle.50percent", entry: entry) }
+        Group {
             switch family {
-            case .systemSmall:
-                Grid(horizontalSpacing: 10, verticalSpacing: 8) {
-                    GridRow {
-                        WRing(value: s.cpu, color: Palette.cpu, text: Fmt.pct(s.cpu), label: "CPU", size: 50)
-                        WRing(value: s.memFraction, color: Palette.ram, text: Fmt.pct(s.memFraction), label: "Memory",
-                              slice: s.aiFraction, size: 50)
-                    }
-                    GridRow {
-                        WRing(value: s.gpu, color: Palette.gpu, text: Fmt.pct(s.gpu), label: "GPU", size: 50)
-                        if let b = s.battery {
-                            WRing(value: Double(b.percent) / 100, color: batteryColor(b), text: "\(b.percent)%", label: "Battery", size: 50)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            default:
-                HStack(spacing: 0) {
-                    WRing(value: s.cpu, color: Palette.cpu, text: Fmt.pct(s.cpu), label: "CPU").frame(maxWidth: .infinity)
-                    WRing(value: s.gpu, color: Palette.gpu, text: Fmt.pct(s.gpu), label: "GPU").frame(maxWidth: .infinity)
-                    WRing(value: s.memFraction, color: Palette.ram, text: Fmt.pct(s.memFraction), label: "Memory",
-                          slice: s.aiFraction).frame(maxWidth: .infinity)
-                    if let b = s.battery {
-                        WRing(value: Double(b.percent) / 100, color: batteryColor(b), text: "\(b.percent)%",
-                              label: b.isCharging ? "Charging" : "Battery").frame(maxWidth: .infinity)
-                    }
-                }
-                if family == .systemLarge {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("CPU · last 2 min").font(.system(size: 11)).foregroundStyle(.secondary)
-                        WSpark(values: s.cpuHistory, color: Palette.cpu).frame(height: 44)
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            Text("Memory").font(.system(size: 11, weight: .semibold))
-                            Spacer()
-                            Text("\(Fmt.gib(s.memUsed)) of \(Fmt.gib(s.memTotal))").font(.system(size: 11)).foregroundStyle(.secondary)
-                        }
-                        WBar(segments: [(s.aiMemory, Palette.ai), (s.memUsed - s.aiMemory, Palette.ram)], total: s.memTotal)
-                        HStack(spacing: 4) {
-                            Circle().fill(Palette.ai).frame(width: 6, height: 6)
-                            Text("AI apps \(Fmt.gib(s.aiMemory)) · \(Fmt.pct(s.aiFraction)) of RAM")
-                                .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.ai)
-                        }
-                    }
-                    HStack {
-                        Label("\(Fmt.bytes(s.diskFree)) free", systemImage: "internaldrive").font(.system(size: 11))
-                        Spacer()
-                        if let b = s.battery {
-                            Label(String(format: "%.0f W · %.0f°C", b.systemLoad, b.temperature), systemImage: "bolt")
-                                .font(.system(size: 11))
-                        }
-                    }
-                    .foregroundStyle(.secondary)
+            case .systemSmall: small(s)
+            case .systemLarge: large(s)
+            default: medium(s)
+            }
+        }
+        .widgetChrome("resourcemonitor://overview")
+    }
+
+    private func rings(_ s: WidgetSnapshot, size: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            WRing(value: s.cpu, color: Palette.cpu, text: Fmt.pct(s.cpu), label: "CPU", size: size).frame(maxWidth: .infinity)
+            WRing(value: s.gpu, color: Palette.gpu, text: Fmt.pct(s.gpu), label: "GPU", size: size).frame(maxWidth: .infinity)
+            WRing(value: s.memFraction, color: Palette.ram, text: Fmt.pct(s.memFraction), label: "Memory",
+                  slice: s.aiFraction, size: size).frame(maxWidth: .infinity)
+            if let b = s.battery {
+                WRing(value: Double(b.percent) / 100, color: batteryColor(b), text: "\(b.percent)%",
+                      label: b.isCharging ? "Charging" : "Battery", size: size).frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func memoryBlock(_ s: WidgetSnapshot, barHeight: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Memory").font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text("\(Fmt.gib(s.memUsed)) of \(Fmt.gib(s.memTotal))").font(.system(size: 11)).foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            WBar(segments: [(s.aiMemory, Palette.ai), (s.memUsed - s.aiMemory, Palette.ram)], total: s.memTotal, height: barHeight)
+            HStack(spacing: 4) {
+                Circle().fill(Palette.ai).frame(width: 6, height: 6)
+                Text("AI apps \(Fmt.gib(s.aiMemory)) · \(Fmt.pct(s.aiFraction)) of RAM")
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.ai).lineLimit(1)
+            }
+        }
+    }
+
+    /// Titled sparkline over the last ~2 minutes; fixed 0–100 % scale with a faint baseline.
+    private func history(_ title: String, _ now: String, _ values: [Double], _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text(now).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            WSpark(values: values, color: color)
+                .background(alignment: .bottom) { Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1) }
+                .frame(minHeight: 40, maxHeight: .infinity)
+            Text("last 2 min").font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func small(_ s: WidgetSnapshot) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                WRing(value: s.cpu, color: Palette.cpu, text: Fmt.pct(s.cpu), label: "CPU", size: 48).frame(maxWidth: .infinity)
+                WRing(value: s.memFraction, color: Palette.ram, text: Fmt.pct(s.memFraction), label: "Memory",
+                      slice: s.aiFraction, size: 48).frame(maxWidth: .infinity)
+            }
+            Spacer(minLength: 6)
+            HStack(spacing: 0) {
+                WRing(value: s.gpu, color: Palette.gpu, text: Fmt.pct(s.gpu), label: "GPU", size: 48).frame(maxWidth: .infinity)
+                if let b = s.battery {
+                    WRing(value: Double(b.percent) / 100, color: batteryColor(b), text: "\(b.percent)%",
+                          label: "Battery", size: 48).frame(maxWidth: .infinity)
                 }
             }
         }
-        .containerBackground(.fill.tertiary, for: .widget)
+        .frame(maxHeight: .infinity)
+    }
+
+    private func medium(_ s: WidgetSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Header(title: "System", symbol: "gauge.with.dots.needle.50percent", entry: entry)
+            Spacer(minLength: 6)
+            rings(s, size: 52)
+            Spacer(minLength: 6)
+            WBar(segments: [(s.aiMemory, Palette.ai), (s.memUsed - s.aiMemory, Palette.ram)], total: s.memTotal, height: 6)
+            HStack(spacing: 4) {
+                Circle().fill(Palette.ai).frame(width: 6, height: 6)
+                Text("AI apps \(Fmt.gib(s.aiMemory))").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.ai)
+                Spacer(minLength: 4)
+                Text("\(Fmt.gib(s.memUsed)) of \(Fmt.gib(s.memTotal)) used").font(.system(size: 11)).foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .padding(.top, 5)
+        }
+    }
+
+    private func large(_ s: WidgetSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Header(title: "System", symbol: "gauge.with.dots.needle.50percent", entry: entry)
+            rings(s, size: 64)
+            HStack(alignment: .top, spacing: 14) {
+                history("CPU", Fmt.pct(s.cpu), s.cpuHistory, Palette.cpu)
+                history("Memory", Fmt.pct(s.memFraction), s.memHistory, Palette.ram)
+            }
+            .frame(maxHeight: .infinity)
+            memoryBlock(s, barHeight: 8)
+            HStack {
+                Label("\(Fmt.bytes(s.diskFree)) free", systemImage: "internaldrive")
+                Spacer()
+                if let b = s.battery {
+                    Label(String(format: "%.0f W · %.0f°C", b.systemLoad, b.temperature), systemImage: "bolt")
+                }
+            }
+            .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -238,89 +316,154 @@ struct SystemView: View {
 
 struct MemoryView: View {
     var entry: SnapshotEntry
-    @Environment(\.widgetFamily) private var family
+    var familyOverride: WidgetFamily? = nil
+    @Environment(\.widgetFamily) private var envFamily
+    private var family: WidgetFamily { familyOverride ?? envFamily }
+
     var body: some View {
         let s = entry.snapshot
-        VStack(alignment: .leading, spacing: 8) {
-            Header(title: "Memory", symbol: "memorychip", entry: entry)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(Fmt.pct(s.memFraction)).font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
-                Text(pressureText(s.memPressure)).font(.system(size: 11, weight: .medium))
+        Group {
+            if family == .systemSmall {
+                VStack(alignment: .leading, spacing: 0) {
+                    Header(title: "Memory", symbol: "memorychip", entry: entry)
+                    Spacer(minLength: 4)
+                    summary(s, big: 30)
+                    Spacer(minLength: 4)
+                    Text("\(Fmt.gib(s.memUsed)) of \(Fmt.gib(s.memTotal))").font(.system(size: 11)).foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    Header(title: "Memory", symbol: "memorychip", entry: entry)
+                    Spacer(minLength: 6)
+                    HStack(alignment: .top, spacing: 16) {
+                        summary(s, big: 30).frame(maxWidth: .infinity, alignment: .leading)
+                        appList(s).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .widgetChrome("resourcemonitor://memory")
+    }
+
+    private func summary(_ s: WidgetSnapshot, big: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(Fmt.pct(s.memFraction)).font(.system(size: big, weight: .semibold, design: .rounded))
+                    .monospacedDigit().contentTransition(.numericText())
+                Label(pressureText(s.memPressure), systemImage: pressureSymbol(s.memPressure))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(s.memPressure >= 4 ? .red : s.memPressure >= 2 ? .orange : .secondary)
+                    .lineLimit(1)
             }
             WBar(segments: [(s.aiMemory, Palette.ai), (s.memUsed - s.aiMemory, Palette.ram)], total: s.memTotal, height: 10)
             HStack(spacing: 4) {
                 Circle().fill(Palette.ai).frame(width: 6, height: 6)
                 Text("AI \(Fmt.gib(s.aiMemory))").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.ai)
-                Text("· \(Fmt.pct(s.aiFraction))").font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            if family == .systemMedium {
-                VStack(spacing: 3) {
-                    ForEach(s.aiApps.prefix(4), id: \.self) { app in
-                        HStack {
-                            Text(app.name).font(.system(size: 11))
-                            Spacer()
-                            Text(Fmt.gib(app.bytes)).font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
-                        }
-                    }
-                }
-            } else {
-                Spacer(minLength: 0)
-                Text("\(Fmt.gib(s.memUsed)) of \(Fmt.gib(s.memTotal))").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("· \(Fmt.pct(s.aiFraction)) of RAM").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .containerBackground(.fill.tertiary, for: .widget)
+    }
+
+    private func appList(_ s: WidgetSnapshot) -> some View {
+        let apps = Array(s.aiApps.prefix(4))
+        let top = max(apps.first?.bytes ?? 1, 1)
+        return VStack(alignment: .leading, spacing: 6) {
+            if apps.isEmpty {
+                Text("No AI apps running").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            ForEach(apps, id: \.self) { app in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(app.name).font(.system(size: 11)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(Fmt.gib(app.bytes)).font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+                    }
+                    WBar(segments: [(app.bytes, Palette.ai.opacity(0.8))], total: top, height: 3)
+                }
+            }
+        }
     }
 
     private func pressureText(_ l: Int) -> String { l >= 4 ? "Critical" : l >= 2 ? "Warning" : "Normal" }
+    private func pressureSymbol(_ l: Int) -> String {
+        l >= 4 ? "exclamationmark.octagon.fill" : l >= 2 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
+    }
 }
 
 // MARK: - Battery
 
 struct BatteryView: View {
     var entry: SnapshotEntry
-    @Environment(\.widgetFamily) private var family
+    var familyOverride: WidgetFamily? = nil
+    @Environment(\.widgetFamily) private var envFamily
+    private var family: WidgetFamily { familyOverride ?? envFamily }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             Header(title: "Battery", symbol: "battery.75percent", entry: entry)
             if let b = entry.snapshot.battery {
-                HStack(alignment: .center, spacing: 12) {
+                Spacer(minLength: 6)
+                if family == .systemSmall {
                     WRing(value: Double(b.percent) / 100, color: batteryColor(b), text: "\(b.percent)%",
-                          label: b.isCharging ? "Charging" : "Battery", size: family == .systemSmall ? 58 : 64)
-                    if family == .systemMedium {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(b.state).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                            if let m = b.minutesRemaining {
-                                Text(b.isCharging ? "\(Fmt.duration(minutes: m)) until full" : "\(Fmt.duration(minutes: m)) left")
-                                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                            }
-                            HStack(spacing: 6) {
-                                Label(String(format: "%.0f W", b.adapterIn), systemImage: "powerplug")
-                                Image(systemName: "arrow.right")
-                                Label(String(format: "%.0f W", b.systemLoad), systemImage: "laptopcomputer")
-                            }
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
-                            Text(String(format: "Battery %@%.1f W", b.batteryPower >= 0 ? "+" : "−", abs(b.batteryPower)))
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(b.batteryPower >= 0 ? .green : .orange)
-                        }
+                          label: b.isCharging ? "Charging" : b.state, size: 60)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    HStack(alignment: .center, spacing: 16) {
+                        WRing(value: Double(b.percent) / 100, color: batteryColor(b), text: "\(b.percent)%",
+                              label: "Battery", size: 64)
+                        details(b)
                     }
                 }
-                Spacer(minLength: 0)
-                HStack(spacing: 10) {
-                    Label(Fmt.pct(b.health), systemImage: "heart.fill")
-                    Label("\(b.cycles)", systemImage: "arrow.triangle.2.circlepath")
-                    if family == .systemMedium || b.temperature > 0 {
-                        Label(String(format: "%.0f°", b.temperature), systemImage: "thermometer.medium")
-                    }
-                }
-                .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 6)
+                footer(b)
             } else {
                 Spacer()
-                Text("No battery").foregroundStyle(.secondary)
+                Text("No battery").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                 Spacer()
             }
         }
-        .containerBackground(.fill.tertiary, for: .widget)
+        .widgetChrome("resourcemonitor://battery")
+    }
+
+    private func details(_ b: WidgetSnapshot.Battery) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(b.state).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            if let m = b.minutesRemaining {
+                Text(b.isCharging ? "\(Fmt.duration(minutes: m)) until full" : "\(Fmt.duration(minutes: m)) left")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 5) {
+                Label(String(format: "%.0f W", b.adapterIn), systemImage: "powerplug")
+                Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold))
+                Label(String(format: "%.0f W", b.systemLoad), systemImage: "laptopcomputer")
+            }
+            .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            Text(String(format: "Battery %@%.1f W", b.batteryPower >= 0 ? "+" : "−", abs(b.batteryPower)))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(b.batteryPower >= 0 ? .green : .orange)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func footer(_ b: WidgetSnapshot.Battery) -> some View {
+        HStack(spacing: 0) {
+            Label(Fmt.pct(b.health), systemImage: "heart.fill").frame(maxWidth: .infinity, alignment: .leading)
+            Label("\(b.cycles)", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity, alignment: family == .systemSmall ? .center : .leading)
+            if b.temperature > 0 {
+                Label(String(format: "%.0f°", b.temperature), systemImage: "thermometer.medium")
+                    .frame(maxWidth: .infinity, alignment: family == .systemSmall ? .trailing : .leading)
+            }
+        }
+        .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+        .labelStyle(TightLabel())
+    }
+}
+
+/// Icon + title with a tight 3 pt gap, so three stats fit on one line in a small widget.
+private struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) { configuration.icon; configuration.title }
     }
 }

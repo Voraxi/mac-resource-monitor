@@ -50,6 +50,7 @@ extension Monitor {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { write() }
         let t = Timer(timeInterval: 30, repeats: true) { _ in write() }
+        t.tolerance = 5
         RunLoop.main.add(t, forMode: .common)
     }
 }

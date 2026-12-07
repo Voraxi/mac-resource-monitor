@@ -12,6 +12,7 @@
 		1781768318C99841FCCBDF5A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BBF918A29BE7413FA8B3CC6 /* SettingsView.swift */; };
 		18B775A926D1810EBD9015B8 /* Fmt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 490B92E86C46D280DD8382E1 /* Fmt.swift */; };
 		190F08761D8EBFF2626E9702 /* ResourceWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64467C845ABAC4F938D3C264 /* ResourceWidgets.swift */; };
+		201AEAD3733DDCBD54AC62DC /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53DEF644F411C88DA1565DDC /* Motion.swift */; };
 		2DD0D32061F5B2DEF7743B3B /* ResourceWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 122CE8E58CC6703DB3B57445 /* ResourceWidgets.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		334E15AA63CAB25D4BF2A4A9 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B34950AC69C8D4EB1E0C4FC /* WidgetSnapshot.swift */; };
 		3968900B49DD40BD950862F3 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2E0CAA14BDBF0D62EE2938D /* Palette.swift */; };
@@ -25,6 +26,7 @@
 		A199FBCC938D1922EE14843F /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B34950AC69C8D4EB1E0C4FC /* WidgetSnapshot.swift */; };
 		ABCD162BB105ECF9BFDB9243 /* AIUsageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BB2AE3645030D2C3DD293F5 /* AIUsageViews.swift */; };
 		B05708F949B5E583DD741140 /* Fmt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 490B92E86C46D280DD8382E1 /* Fmt.swift */; };
+		BC49430BCAF1E0EB2E41A70D /* ClaudeCLIUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CA1B9E444E5E5A3FA5EE885 /* ClaudeCLIUsage.swift */; };
 		E3A67B3EBCE72415C48D1517 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = E78E640A7D55335799FF2A10 /* AppIcon.icns */; };
 		F1C0832C7897A9C8B3CA9D45 /* SMC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F94AF3513A6E3F7B7F1AA8E /* SMC.swift */; };
 		FBE57F304CBB847B6EEB1479 /* AILimits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92A3432F22C559E1DE935207 /* AILimits.swift */; };
@@ -63,7 +65,9 @@
 		2B34950AC69C8D4EB1E0C4FC /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
 		2BB2AE3645030D2C3DD293F5 /* AIUsageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIUsageViews.swift; sourceTree = "<group>"; };
 		3ABC2B66AFC10DAD845DC540 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
+		3CA1B9E444E5E5A3FA5EE885 /* ClaudeCLIUsage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCLIUsage.swift; sourceTree = "<group>"; };
 		490B92E86C46D280DD8382E1 /* Fmt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fmt.swift; sourceTree = "<group>"; };
+		53DEF644F411C88DA1565DDC /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		64467C845ABAC4F938D3C264 /* ResourceWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceWidgets.swift; sourceTree = "<group>"; };
 		703845C208514D8039422892 /* Stats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stats.swift; sourceTree = "<group>"; };
 		712CAB50BF20A8B425B5649A /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
@@ -126,9 +130,11 @@
 				7F308147184E6E94B5E3319F /* AIUsage.swift */,
 				2BB2AE3645030D2C3DD293F5 /* AIUsageViews.swift */,
 				ADB4F210BF3E1203289AF1D8 /* App.swift */,
+				3CA1B9E444E5E5A3FA5EE885 /* ClaudeCLIUsage.swift */,
 				712CAB50BF20A8B425B5649A /* Components.swift */,
 				3ABC2B66AFC10DAD845DC540 /* Dashboard.swift */,
 				D8F0EE25039A9A3735BA70BC /* Monitor.swift */,
+				53DEF644F411C88DA1565DDC /* Motion.swift */,
 				EC345E45A2D0E27080BF0F29 /* PanelView.swift */,
 				0BBF918A29BE7413FA8B3CC6 /* SettingsView.swift */,
 				7F94AF3513A6E3F7B7F1AA8E /* SMC.swift */,
@@ -260,10 +266,12 @@
 				5A81120520E64B38B1F82A92 /* AIUsage.swift in Sources */,
 				ABCD162BB105ECF9BFDB9243 /* AIUsageViews.swift in Sources */,
 				4F18482BC608E6202F9AEB47 /* App.swift in Sources */,
+				BC49430BCAF1E0EB2E41A70D /* ClaudeCLIUsage.swift in Sources */,
 				FE9B4A546BFCFFADCA941F79 /* Components.swift in Sources */,
 				8612ACD3111A94639E9AA784 /* Dashboard.swift in Sources */,
 				B05708F949B5E583DD741140 /* Fmt.swift in Sources */,
 				7D05C5FCB14DF37808BD3819 /* Monitor.swift in Sources */,
+				201AEAD3733DDCBD54AC62DC /* Motion.swift in Sources */,
 				3968900B49DD40BD950862F3 /* Palette.swift in Sources */,
 				166BE5AFB90AD69D26DDDFFD /* PanelView.swift in Sources */,
 				F1C0832C7897A9C8B3CA9D45 /* SMC.swift in Sources */,

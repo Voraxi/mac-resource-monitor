@@ -92,7 +92,9 @@ private struct ServiceData {
 
 struct AIWidgetView: View {
     var entry: AIEntry
-    @Environment(\.widgetFamily) private var family
+    var familyOverride: WidgetFamily? = nil
+    @Environment(\.widgetFamily) private var envFamily
+    private var family: WidgetFamily { familyOverride ?? envFamily }
 
     var body: some View {
         let s = entry.snapshot
@@ -103,7 +105,7 @@ struct AIWidgetView: View {
             case .both: BothServices(claude: .claude(s), chatgpt: .chatgpt(s), family: family, entry: entry)
             }
         }
-        .containerBackground(.fill.tertiary, for: .widget)
+        .widgetChrome(entry.service == .chatgpt ? "resourcemonitor://chatgpt" : "resourcemonitor://claude")
     }
 }
 
@@ -130,8 +132,8 @@ private struct SingleService: View {
             Spacer(minLength: 0)
             if data.limits.hasData {
                 HStack(spacing: 10) {
-                    LeftRing(label: "5-hour", left: data.limits.fiveHourLeft, color: data.color, size: 46)
-                    LeftRing(label: "7-day", left: data.limits.weeklyLeft, color: data.color, size: 46)
+                    LeftRing(label: "5-hour", left: data.limits.fiveHourLeft, color: data.color, size: 44)
+                    LeftRing(label: "7-day", left: data.limits.weeklyLeft, color: data.color, size: 44)
                 }
                 .frame(maxWidth: .infinity)
             } else {
@@ -141,27 +143,31 @@ private struct SingleService: View {
     }
 
     private var medium: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                TitleRow(data: data, entry: entry, showTime: true)
-                Text(data.model).font(.system(size: 20, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
-                Chips(data: data)
-                if let w = data.whereLine {
-                    Text(w).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            TitleRow(data: data, entry: entry, showTime: true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(data.model).font(.system(size: 22, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(data.settingsLine).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
-                TokensBlock(info: data.info, compact: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
+            HStack(spacing: 8) {
+                if let w = data.whereLine { Text(w).lineLimit(1) }
+                Spacer(minLength: 4)
+                if let info = data.info {
+                    Text("Today \(Fmt.tokens(info.todayTokens))").monospacedDigit()
+                }
+            }
+            .font(.system(size: 11)).foregroundStyle(.secondary)
+            .padding(.top, 2)
+            Spacer(minLength: 6)
             if data.limits.hasData {
-                VStack(spacing: 8) {
-                    LeftRing(label: "5-hour", left: data.limits.fiveHourLeft, color: data.color, size: 52,
-                             reset: data.limits.fiveHourReset)
-                    LeftRing(label: "7-day", left: data.limits.weeklyLeft, color: data.color, size: 52,
-                             reset: data.limits.weeklyReset)
+                HStack(alignment: .top, spacing: 14) {
+                    LimitColumn(label: "5-hour", left: data.limits.fiveHourLeft, reset: data.limits.fiveHourReset, color: data.color)
+                    LimitColumn(label: "7-day", left: data.limits.weeklyLeft, reset: data.limits.weeklyReset, color: data.color)
                 }
             } else {
-                StatusNote(text: data.limits.status).frame(width: 120)
+                StatusNote(text: data.limits.status)
             }
         }
     }
@@ -189,11 +195,12 @@ private struct SingleService: View {
             TokensBlock(info: data.info, compact: false)
             if let daily = data.info?.daily, daily.count == 7 {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Tokens, last 7 days").font(.system(size: 10.5)).foregroundStyle(.secondary)
-                    DayBars(values: daily, color: data.color).frame(height: 44)
+                    Text("Tokens, last 7 days").font(.system(size: 11)).foregroundStyle(.secondary)
+                    DayBars(values: daily, color: data.color).frame(minHeight: 44, maxHeight: .infinity)
                 }
+            } else {
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
         }
     }
 }
@@ -214,7 +221,9 @@ private struct BothServices: View {
                 StaleOrTime(entry: entry)
             }
             if family == .systemSmall {
+                Spacer(minLength: 0)
                 CompactService(data: claude)
+                Spacer(minLength: 0)
                 CompactService(data: chatgpt)
             } else if family == .systemLarge {
                 ServiceCard(data: claude, rich: true)
@@ -226,7 +235,7 @@ private struct BothServices: View {
                     ServiceCard(data: chatgpt, rich: false)
                 }
             }
-            Spacer(minLength: 0)
+            if family != .systemSmall { Spacer(minLength: 0) }
         }
     }
 }
@@ -237,16 +246,19 @@ private struct CompactService: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
                 Circle().fill(data.color).frame(width: 6, height: 6)
-                Text(data.model).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+                Text(data.model).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
-                if let e = data.info?.effort { Text(e).font(.system(size: 10)).foregroundStyle(.secondary) }
+                if let e = data.info?.effort { Text(e).font(.system(size: 11)).foregroundStyle(.secondary) }
             }
             if let left = data.limits.fiveHourLeft {
                 WBarLite(value: left / 100, color: limitTint(left, data.color))
+                if let week = data.limits.weeklyLeft {
+                    WBarLite(value: week / 100, color: limitTint(week, data.color).opacity(0.6))
+                }
                 Text("5h \(Int(left.rounded()))% · 7d \(data.limits.weeklyLeft.map { "\(Int($0.rounded()))%" } ?? "—") left")
-                    .font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
             } else {
-                Text("\(Fmt.tokens(data.info?.todayTokens ?? 0)) tokens today").font(.system(size: 10)).foregroundStyle(.secondary)
+                Text("\(Fmt.tokens(data.info?.todayTokens ?? 0)) tokens today").font(.system(size: 11)).foregroundStyle(.secondary)
             }
         }
     }
@@ -263,7 +275,7 @@ private struct ServiceCard: View {
                 if data.isActive { ActiveDot() }
             }
             Text(data.model).font(.system(size: rich ? 17 : 14, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
-            Text(data.settingsLine).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
+            Text(data.settingsLine).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             if data.limits.hasData {
                 LimitBar(label: "5-hour", left: data.limits.fiveHourLeft, reset: rich ? data.limits.fiveHourReset : nil, color: data.color)
                 LimitBar(label: "7-day", left: data.limits.weeklyLeft, reset: rich ? data.limits.weeklyReset : nil, color: data.color)
@@ -299,9 +311,9 @@ private struct StaleOrTime: View {
     let entry: AIEntry
     var body: some View {
         if entry.isStale {
-            Text("Open app").font(.system(size: 10)).foregroundStyle(.orange)
+            Text("Open app").font(.system(size: 11)).foregroundStyle(.orange)
         } else {
-            Text(entry.snapshot.date, style: .relative).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+            Text(entry.snapshot.date, style: .relative).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 }
@@ -311,7 +323,7 @@ private struct ActiveDot: View {
     var body: some View {
         HStack(spacing: 3) {
             Circle().fill(.green).frame(width: 5, height: 5)
-            Text("active").font(.system(size: 9.5, weight: .medium)).foregroundStyle(.green)
+            Text("active").font(.system(size: 11, weight: .medium)).foregroundStyle(.green)
         }
         .accessibilityLabel("Active now")
     }
@@ -328,7 +340,7 @@ private struct Chips: View {
     }
     private func chip(_ text: String, symbol: String) -> some View {
         Label(text, systemImage: symbol)
-            .font(.system(size: 10.5, weight: .medium))
+            .font(.system(size: 11, weight: .medium))
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(Capsule().fill(Color.primary.opacity(0.08)))
             .lineLimit(1)
@@ -353,7 +365,7 @@ private struct TokensBlock: View {
                     stat("7 days", Fmt.tokens(info.weekTokens))
                     if let end = info.sessionEnds, end > .now {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Session resets").font(.system(size: 10)).foregroundStyle(.secondary)
+                            Text("Session resets").font(.system(size: 11)).foregroundStyle(.secondary)
                             Text(end, style: .relative).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                         }
                     }
@@ -363,7 +375,7 @@ private struct TokensBlock: View {
     }
     private func stat(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
+            Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
             Text(value).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
         }
     }
@@ -384,13 +396,13 @@ private struct LeftRing: View {
                     .stroke(limitTint(v, color), style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(left == nil ? "—" : "\(Int(v.rounded()))%")
-                    .font(.system(size: size * 0.26, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .font(.system(size: size * 0.26, weight: .semibold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
                     .minimumScaleFactor(0.6)
             }
             .frame(width: size, height: size)
-            Text(label).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+            Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
             if let reset, reset > .now {
-                Text(reset, style: .relative).font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1)
+                Text(reset, style: .relative).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                     .frame(maxWidth: size + 30)
             }
         }
@@ -409,16 +421,46 @@ private struct LimitBar: View {
         let v = left ?? 0
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Text(label).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
                 if let reset, reset > .now {
-                    (Text("· resets ") + Text(reset, style: .relative)).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                    (Text("· resets ") + Text(reset, style: .relative)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Text(left == nil ? "—" : "\(Int(v.rounded()))% left")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(limitTint(v, color))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(limitTint(v, color)).contentTransition(.numericText())
             }
             WBarLite(value: v / 100, color: limitTint(v, color))
         }
+    }
+}
+
+/// Label + "% left" + bar + reset time, for side-by-side limits in the medium widget.
+private struct LimitColumn: View {
+    let label: String
+    let left: Double?
+    let reset: Date?
+    let color: Color
+    var body: some View {
+        let v = left ?? 0
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
+                Spacer(minLength: 2)
+                Text(left == nil ? "—" : "\(Int(v.rounded()))% left")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(limitTint(v, color)).contentTransition(.numericText())
+            }
+            WBarLite(value: v / 100, color: limitTint(v, color))
+            if let reset, reset > .now {
+                (Text("resets in ") + Text(reset, style: .relative)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            } else {
+                Text(" ").font(.system(size: 11))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label) limit")
+        .accessibilityValue(left == nil ? "unavailable" : "\(Int(v.rounded())) percent left")
     }
 }
 
@@ -440,7 +482,7 @@ private struct StatusNote: View {
     let text: String?
     var body: some View {
         Text(text ?? "Limits not connected")
-            .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(3)
+            .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(3)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -463,7 +505,7 @@ private struct DayBars: View {
                         }
                     }
                     let day = cal.date(byAdding: .day, value: i - (values.count - 1), to: .now) ?? .now
-                    Text(day, format: .dateTime.weekday(.narrow)).font(.system(size: 9)).foregroundStyle(.secondary)
+                    Text(day, format: .dateTime.weekday(.narrow)).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
         }

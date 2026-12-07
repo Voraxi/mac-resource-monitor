@@ -73,7 +73,7 @@ struct Ring: View {
                     .stroke(AngularGradient(colors: [color.opacity(0.65), color], center: .center),
                             style: StrokeStyle(lineWidth: size * 0.11, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.6), value: value)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: (value * 50).rounded()) // only animate visible (≥2 %) moves
                 if let slice, slice > 0.005 {
                     Circle()
                         .trim(from: 0, to: min(slice, value))
@@ -84,6 +84,7 @@ struct Ring: View {
                 Text(text)
                     .font(.system(size: max(11, size * 0.24), weight: .semibold, design: .rounded))
                     .monospacedDigit()
+                    .numericRoll(text)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                     .padding(.horizontal, size * 0.14)

@@ -249,6 +249,7 @@ func sampleBattery() -> BatteryStats {
 
 final class NetSampler {
     private var last: (Date, UInt64, UInt64)?
+    private var wifiCache: (Date, WiFiStats)?
 
     private func counters() -> (UInt64, UInt64, [String: String]) {
         var down: UInt64 = 0, up: UInt64 = 0
@@ -291,7 +292,9 @@ final class NetSampler {
         }
         last = (now, d, u)
 
-        if let iface = CWWiFiClient.shared().interface() {
+        if let w = wifiCache, Date().timeIntervalSince(w.0) < 10 {
+            n.wifi = w.1
+        } else if let iface = CWWiFiClient.shared().interface() {
             var w = WiFiStats()
             w.interface = iface.interfaceName ?? "en0"
             w.ssid = iface.ssid()
@@ -316,6 +319,7 @@ final class NetSampler {
             }
             w.ip = ips[w.interface] ?? ""
             n.wifi = w
+            wifiCache = (Date(), w)
         }
         return n
     }
@@ -324,11 +328,17 @@ final class NetSampler {
 final class DiskSampler {
     private var last: (Date, Double, Double)?
 
+    private var capacity: (Date, Double, Double)?
+
     func sample() -> DiskStats {
         var s = DiskStats()
-        if let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]) {
+        // Free space changes slowly and this query is costly (it sizes purgeable data), so refresh it every 30 s.
+        if let c = capacity, Date().timeIntervalSince(c.0) < 30 {
+            s.total = c.1; s.free = c.2
+        } else if let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]) {
             s.total = Double(v.volumeTotalCapacity ?? 0)
             s.free = Double(v.volumeAvailableCapacityForImportantUsage ?? 0)
+            capacity = (Date(), s.total, s.free)
         }
         var r = 0.0, w = 0.0
         forEachService("IOBlockStorageDriver") { svc in

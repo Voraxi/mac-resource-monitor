@@ -49,7 +49,9 @@ private enum AIFmt {
 // MARK: - Panel section
 
 struct AIUsageSection: View {
+    @State private var clockOnScreen = false
     @EnvironmentObject var m: Monitor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 10) {
@@ -88,11 +90,16 @@ struct AIUsageSection: View {
     @ViewBuilder private var claudeBlock: some View {
         HStack(spacing: 8) {
             Image(systemName: "clock").font(.system(size: 11)).foregroundStyle(Palette.claude)
+                .onAppear { clockOnScreen = true }
+                .onDisappear { clockOnScreen = false }
+                .symbolEffect(.pulse, options: .repeating,
+                              isActive: !reduceMotion && clockOnScreen && (m.claude.lastActivity.map { Date().timeIntervalSince($0) < 600 } ?? false))
             if let ends = m.claude.blockEnds {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Current 5-hour session").font(.rmLabel).secondaryText()
                     Text("\(Fmt.tokens(m.claude.blockTokens)) tokens")
                         .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .numericRoll(Fmt.tokens(m.claude.blockTokens))
                 }
                 Spacer()
                 Text(AIFmt.countdown(to: ends) ?? "")
@@ -120,6 +127,7 @@ private struct UsageBody<Extra: View>: View {
                     Text(Fmt.tokens(u.today))
                         .font(.rmHero(24)).monospacedDigit()
                         .foregroundStyle(color)
+                        .numericRoll(Fmt.tokens(u.today))
                     Text("tokens today").font(.rmCaption).secondaryText()
                 }
                 Spacer()
@@ -137,11 +145,13 @@ private struct UsageBody<Extra: View>: View {
                     Text("Last 7 days").font(.rmLabel).secondaryText()
                     BarChart(values: u.daily, color: color, labels: AIFmt.weekdayLabels(), label: "Tokens, last 7 days")
                         .frame(height: 54)
+                        .modifier(GrowIn())
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Today by hour").font(.rmLabel).secondaryText()
                     BarChart(values: u.hourly, color: color, highlightLast: false, label: "Tokens today by hour")
                         .frame(height: 40)
+                        .modifier(GrowIn(delay: 0.08))
                     HStack {
                         Text("0"); Spacer()
                         Text("12"); Spacer()
@@ -167,5 +177,21 @@ private struct UsageBody<Extra: View>: View {
                 }
             }
         }
+    }
+}
+
+/// Bars rise from the baseline once when the panel opens (replays on each open).
+private struct GrowIn: ViewModifier {
+    var delay: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var grown = false
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(x: 1, y: grown || reduceMotion ? 1 : 0.04, anchor: .bottom)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85).delay(0.05 + delay * 0.5)) { grown = true }
+            }
+            // HIG motion.md: no replay on every panel open (frequent interaction) — grow in once.
     }
 }

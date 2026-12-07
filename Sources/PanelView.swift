@@ -6,22 +6,35 @@ struct PanelView: View {
     @EnvironmentObject var m: Monitor
     @Environment(\.openWindow) private var openWindow
 
+    /// The menu bar panel's view stays alive while it's closed; render nothing then, so it
+    /// doesn't re-lay out on every tick in the background (energy).
+    @State private var isShown = false
+
     var body: some View {
+        Group {
+            if isShown { content } else { Color.clear.frame(width: 390, height: 520) }
+        }
+        .onAppear { isShown = true }
+        .onDisappear { isShown = false }
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             header
             Divider().opacity(0.5)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: Metrics.cardSpacing) {
-                    ringRow
-                    CPUCard()
-                    MemoryCard()
-                    BatteryCard()
-                    NetworkCard()
-                    DiskCard()
+                    ringRow.appearIn(0)
+                    CPUCard().appearIn(1)
+                    MemoryCard().appearIn(2)
+                    BatteryCard().appearIn(3)
+                    NetworkCard().appearIn(4)
+                    DiskCard().appearIn(5)
                     Card(title: "AI usage left", icon: "gauge.with.dots.needle.50percent", tint: Palette.claude) {
                         AILimitsView()
                     }
-                    AIUsageSection()
+                    .appearIn(6)
+                    AIUsageSection().appearIn(7)
                 }
                 .padding(12)
             }
@@ -32,53 +45,130 @@ struct PanelView: View {
 
     // MARK: Header
 
+    /// A slim status strip, not a title bar: the menu bar item already says which app this is
+    /// (HIG branding.md: "Ensure branding always defers to content"). It shows glanceable status
+    /// the rings below don't: power draw, network rates, Claude limit left, and warnings only when
+    /// something is off. Every status is text + symbol, never color alone.
     private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "gauge.with.dots.needle.67percent")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Palette.cpu)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Resource Monitor").font(.rmTitle)
-                Text("Up \(Fmt.duration(m.uptime))")
-                    .font(.rmCaption).secondaryText().monospacedDigit()
-            }
-            Spacer()
-            thermalChip
-            HStack(spacing: 2) {
-                IconButton(symbol: "macwindow", help: "Open Dashboard") {
-                    openWindow(id: "dashboard")
-                    NSApp.activate(ignoringOtherApps: true)
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { powerItem(long: true); netItem }
+                    HStack(spacing: 10) { powerItem(long: false); netItem }
+                    powerItem(long: false)
                 }
-                SettingsLink { HoverIcon(symbol: "gearshape") }
-                    .buttonStyle(.plain)
-                    .help("Settings…")
-                    .accessibilityLabel("Settings")
-                    .simultaneousGesture(TapGesture().onEnded { NSApp.activate(ignoringOtherApps: true) })
-                IconButton(symbol: "power", help: "Quit Resource Monitor") { NSApp.terminate(nil) }
+                Spacer(minLength: 4)
+                buttons
             }
+            HStack(spacing: 10) {
+                claudeItem
+                if m.memory.pressureLevel >= 2 { pressureItem }
+                if m.thermal != .nominal { thermalLabel }
+                Spacer(minLength: 4)
+                Label(shortUptime, systemImage: "clock")
+                    .help("Up \(Fmt.duration(m.uptime)) since last restart")
+                    .accessibilityLabel("Uptime \(Fmt.duration(m.uptime))")
+            }
+            .padding(.trailing, 6)
         }
-        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 9)
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(.secondary)
+        .labelStyle(.titleAndIcon)
+        .lineLimit(1)
+        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 5)
     }
 
-    private var thermalChip: some View {
-        let color: Color = {
+    private var buttons: some View {
+        HStack(spacing: 2) {
+            IconButton(symbol: "macwindow", help: "Open Dashboard") {
+                openWindow(id: "dashboard")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            SettingsLink { HoverIcon(symbol: "gearshape") }
+                .buttonStyle(.plain)
+                .help("Settings…")
+                .accessibilityLabel("Settings")
+                .simultaneousGesture(TapGesture().onEnded { NSApp.activate(ignoringOtherApps: true) })
+            IconButton(symbol: "power", help: "Quit Resource Monitor") { NSApp.terminate(nil) }
+        }
+    }
+
+    private var shortUptime: String {
+        let h = Int(m.uptime) / 3600
+        return h >= 24 ? "\(h / 24)d" : "\(h)h"
+    }
+
+    @ViewBuilder private func powerItem(long: Bool) -> some View {
+        let b = m.battery
+        let watts = String(format: "%.0f W", b.systemLoad)
+        let detail: String? = {
+            guard b.present, long else { return nil }
+            if b.isCharging { return "charging" }
+            if !b.externalConnected { return b.minutesRemaining.map { "\(Fmt.duration(minutes: $0)) left" } ?? "on battery" }
+            return b.batteryPower < -0.05 ? "draining" : nil
+        }()
+        Label {
+            Text(detail.map { "\(watts) · \($0)" } ?? watts).monospacedDigit()
+        } icon: {
+            Image(systemName: b.isCharging ? "bolt.fill" : "bolt")
+        }
+        .help("Power the Mac is using right now")
+        .accessibilityLabel("Power \(watts)\(detail.map { ", \($0)" } ?? "")")
+    }
+
+    private var netItem: some View {
+        Label {
+            Text("↓\(Fmt.shortRate(m.net.down)) ↑\(Fmt.shortRate(m.net.up))").monospacedDigit()
+        } icon: {
+            Image(systemName: "network")
+        }
+        .help("Download and upload speed")
+        .accessibilityLabel("Download \(Fmt.rate(m.net.down)), upload \(Fmt.rate(m.net.up))")
+    }
+
+    @ViewBuilder private var claudeItem: some View {
+        let left = m.claudeLimits.fiveHour.map { max(0, 100 - $0.usedPercent) }
+        let model = m.claude.model
+        if left != nil || model != nil {
+            let parts = [model, left.map { "\(Int($0.rounded()))% left" }].compactMap { $0 }
+            Label {
+                Text(parts.joined(separator: " · ")).monospacedDigit()
+            } icon: {
+                Image(systemName: "sparkle").foregroundStyle(Palette.claude)
+            }
+            .help("Claude: current model and 5-hour limit left")
+            .accessibilityLabel("Claude \(parts.joined(separator: ", "))")
+        }
+    }
+
+    private var pressureItem: some View {
+        let critical = m.memory.pressureLevel >= 4
+        return Label {
+            Text(critical ? "Memory critical" : "Memory pressure")
+        } icon: {
+            Image(systemName: critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(critical ? .red : .orange)
+        }
+        .help("macOS memory pressure is elevated")
+    }
+
+    /// Thermal state as symbol + word (never color alone); the symbol carries the tint.
+    private var thermalLabel: some View {
+        let (color, symbol): (Color, String) = {
             switch m.thermal {
-            case .nominal: return .green
-            case .fair: return .yellow
-            case .serious: return .orange
-            default: return .red
+            case .nominal: return (.green, "thermometer.low")
+            case .fair: return (.yellow, "thermometer.medium")
+            case .serious: return (.orange, "thermometer.high")
+            default: return (.red, "thermometer.high")
             }
         }()
-        return HStack(spacing: 4) {
-            Image(systemName: "thermometer.medium").font(.system(size: 10, weight: .semibold))
-            Text(m.thermalText).font(.system(size: 11, weight: .semibold))
+        return Label {
+            Text(m.thermalText)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(color)
         }
-        .foregroundStyle(color)
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(Capsule().fill(color.opacity(0.15)))
         .help("Thermal state")
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Thermal state \(m.thermalText)")
     }
 
@@ -253,6 +343,7 @@ private struct CoreBar: View {
 
 private struct MemoryCard: View {
     @EnvironmentObject var m: Monitor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         let mem = m.memory
         // One accent (RAM orange) in decreasing strength; the legend carries the names.
@@ -271,23 +362,27 @@ private struct MemoryCard: View {
             SegmentBar(segments: [(split.ai, Palette.ai), (split.otherApps, app), (split.wired, wired),
                                   (split.compressed, comp), (split.cached, cached)],
                        total: mem.total, height: 12)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.5),
+                           value: [split.ai, split.otherApps, split.wired, split.compressed, split.cached]
+                               .map { Int(($0 / max(mem.total, 1) * 100).rounded()) })
             HStack(spacing: 6) {
                 Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.ai)
                 Text("AI apps").font(.system(size: 12, weight: .semibold))
                 Text("\(Fmt.gib(split.ai)) · \(Fmt.pct(split.aiFraction)) of RAM")
                     .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Palette.ai)
+                    .numericRoll(Fmt.gib(split.ai))
                 Spacer()
             }
             .accessibilityElement(children: .combine)
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 GridRow {
-                    LegendItem(color: app, label: "Other apps", value: Fmt.gib(split.otherApps))
-                    LegendItem(color: wired, label: "Wired", value: Fmt.gib(mem.wired))
-                    LegendItem(color: comp, label: "Compressed", value: Fmt.gib(split.compressed))
+                    LegendItem(color: app, label: "Other apps", value: Fmt.gib(split.otherApps)).numericRoll(Fmt.gib(split.otherApps))
+                    LegendItem(color: wired, label: "Wired", value: Fmt.gib(mem.wired)).numericRoll(Fmt.gib(mem.wired))
+                    LegendItem(color: comp, label: "Compressed", value: Fmt.gib(split.compressed)).numericRoll(Fmt.gib(split.compressed))
                 }
                 GridRow {
-                    LegendItem(color: cached, label: "Cached", value: Fmt.gib(mem.cached))
-                    LegendItem(color: Color.primary.opacity(0.08), label: "Free", value: Fmt.gib(mem.free))
+                    LegendItem(color: cached, label: "Cached", value: Fmt.gib(mem.cached)).numericRoll(Fmt.gib(mem.cached))
+                    LegendItem(color: Color.primary.opacity(0.08), label: "Free", value: Fmt.gib(mem.free)).numericRoll(Fmt.gib(mem.free))
                 }
             }
             ChartFrame(label: "Used · last \(windowText(m))", trailing: Fmt.pct(mem.usedFraction), height: 36) {
@@ -324,6 +419,7 @@ private struct BatteryCard: View {
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("\(b.percent)%").font(.rmHero(30)).monospacedDigit().foregroundStyle(color)
+                        .numericRoll(b.percent)
                     VStack(alignment: .leading, spacing: 2) {
                         Label(BatteryText.headline(b), systemImage: BatteryText.symbol(b) ?? "battery.75")
                             .font(.system(size: 13, weight: .semibold))
@@ -331,6 +427,7 @@ private struct BatteryCard: View {
                             .lineLimit(1)
                             .foregroundStyle(BatteryText.draining(b) && !BatteryText.paused(b) ? .orange : .primary)
                         Text(timeText(b)).font(.rmLabel).secondaryText().lineLimit(1)
+                            .numericRoll(timeText(b))
                     }
                     Spacer(minLength: 0)
                 }
@@ -401,10 +498,10 @@ private struct BatteryCard: View {
             flowNode(icon: "powerplug.fill", title: b.externalConnected && !supplying ? "Charger · idle" : "Charger",
                      value: b.externalConnected ? String(format: "%.1f W", b.systemPowerIn) : "Unplugged",
                      active: supplying, color: .green)
-            flowArrow(symbol: "arrow.right", active: supplying)
+            flowArrow(right: true, active: supplying, color: .green)
             flowNode(icon: "laptopcomputer", title: "Mac",
                      value: String(format: "%.1f W", b.systemLoad), active: true, color: .primary)
-            flowArrow(symbol: draining ? "arrow.left" : "arrow.right", active: draining || charging)
+            flowArrow(right: !draining, active: draining || charging, color: draining ? .orange : .green)
             flowNode(icon: BatteryText.icon(b), title: draining ? "Battery · draining" : (charging ? "Battery · charging" : "Battery · idle"),
                      value: String(format: "%.1f W", abs(bp)), active: draining || charging,
                      color: draining ? .orange : .green)
@@ -425,16 +522,15 @@ private struct BatteryCard: View {
                 .foregroundStyle(active ? color : Color.secondary)
                 .frame(height: 20)
             Text(value).font(.rmValue).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                .numericRoll(value)
             Text(title).font(.rmCaption).secondaryText().lineLimit(1).minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity)
     }
 
-    private func flowArrow(symbol: String, active: Bool) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(active ? Color.primary.opacity(0.7) : Color.primary.opacity(0.18))
-            .frame(width: 20)
+    private func flowArrow(right: Bool, active: Bool, color: Color) -> some View {
+        FlowChevrons(pointsRight: right, active: active, color: color, size: 11)
+            .frame(width: 22)
             .offset(y: -8)
     }
 
@@ -500,8 +596,8 @@ private struct NetworkCard: View {
                               label: "Network throughput history", aName: "download", bName: "upload")
             }
             HStack(spacing: 14) {
-                LegendItem(color: Palette.net, label: "Received", value: Fmt.bytes(n.totalDown))
-                LegendItem(color: Palette.up, label: "Sent", value: Fmt.bytes(n.totalUp))
+                LegendItem(color: Palette.net, label: "Received", value: Fmt.bytes(n.totalDown)).numericRoll(Fmt.bytes(n.totalDown))
+                LegendItem(color: Palette.up, label: "Sent", value: Fmt.bytes(n.totalUp)).numericRoll(Fmt.bytes(n.totalUp))
             }
             if w.connected {
                 Divider().opacity(0.4)
@@ -533,6 +629,7 @@ private struct NetworkCard: View {
         HStack(spacing: 5) {
             Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(color)
             Text(value).font(.rmHero(16)).monospacedDigit()
+                .numericRoll(value)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
@@ -581,8 +678,8 @@ private struct DiskCard: View {
                               label: "Disk activity history", aName: "read", bName: "write")
             }
             HStack(spacing: 14) {
-                LegendItem(color: Palette.disk, label: "Read", value: Fmt.rate(d.read))
-                LegendItem(color: Palette.diskWrite, label: "Write", value: Fmt.rate(d.write))
+                LegendItem(color: Palette.disk, label: "Read", value: Fmt.rate(d.read)).numericRoll(Fmt.rate(d.read))
+                LegendItem(color: Palette.diskWrite, label: "Write", value: Fmt.rate(d.write)).numericRoll(Fmt.rate(d.write))
             }
         }
     }

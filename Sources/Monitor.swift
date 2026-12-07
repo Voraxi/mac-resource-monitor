@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import Combine
 
 /// Central observable store. Samples system stats every `refreshInterval` seconds
@@ -10,18 +11,19 @@ final class Monitor: ObservableObject {
     static let recentLength = 60
     static func recent(_ a: [Double]) -> [Double] { Array(a.suffix(recentLength)) }
 
-    @Published var cpu = CPUStats()
-    @Published var gpu = 0.0
-    @Published var memory = MemoryStats()
-    @Published var battery = BatteryStats()
-    @Published var net = NetStats()
-    @Published var disk = DiskStats()
-    @Published var uptime: TimeInterval = 0
-    @Published var thermal: ProcessInfo.ThermalState = .nominal
+    private(set) var cpu = CPUStats()
+    private(set) var gpu = 0.0
+    private(set) var memory = MemoryStats()
+    private(set) var battery = BatteryStats()
+    private(set) var net = NetStats()
+    private(set) var disk = DiskStats()
+    private(set) var uptime: TimeInterval = 0
+    private(set) var thermal: ProcessInfo.ThermalState = .nominal
     @Published var claude = AIUsage()
     @Published var codex = AIUsage()
     @Published var claudeLimits = LimitInfo(status: "Click Connect to load your Claude limits")
     @Published var aiApps: [AIAppMemory] = []
+    private var tickCount = 0
     private var limitsTimer: Timer?
 
     var claudeLimitsEnabled: Bool { UserDefaults.standard.bool(forKey: "claudeLimitsEnabled") }
@@ -32,7 +34,7 @@ final class Monitor: ObservableObject {
     private var limitsInFlight = false
 
     /// True when limits can only load after a click (not opted in, no token, or token rejected).
-    var claudeNeedsClick: Bool { !claudeLimitsEnabled || (claudeToken == nil && !limitsInFlight && !claudeLimits.hasData) }
+    var claudeNeedsClick: Bool { ClaudeCLIUsage.cliPath == nil && (!claudeLimitsEnabled || (claudeToken == nil && !limitsInFlight && !claudeLimits.hasData)) }
 
     /// User clicked Connect / Try Again — the only path that may show macOS's Keychain prompt.
     func connectClaudeLimits() {
@@ -41,10 +43,34 @@ final class Monitor: ObservableObject {
         refreshClaudeLimits(userInitiated: true)
     }
 
-    /// Periodic refresh. Without a cached token it only tries a silent Keychain read (no prompt).
+    /// Latest `claude /usage` report (session/week %, requests, what's driving usage).
+    @Published var claudeReport: ClaudeUsageReport?
+
+    /// Periodic refresh. Preferred source: the Claude Code CLI's `/usage` (no Keychain access,
+    /// no prompts, no tokens spent). Fallback when the CLI isn't installed: the Keychain token
+    /// (only read silently, or interactively after a click).
     func refreshClaudeLimits(userInitiated: Bool = false) {
-        guard claudeLimitsEnabled else { claudeToken = nil; claudeLimits = LimitInfo(status: "Not connected"); return }
         guard !limitsInFlight else { return }
+        if ClaudeCLIUsage.cliPath != nil {
+            limitsInFlight = true
+            if !claudeLimits.hasData { claudeLimits = LimitInfo(status: "Checking…") }
+            ClaudeCLIUsage.fetch { [weak self] result in
+                guard let self else { return }
+                self.limitsInFlight = false
+                switch result {
+                case .success(let r):
+                    self.claudeReport = r
+                    self.claudeLimits = LimitInfo(
+                        fiveHour: r.session.map { RateWindow(usedPercent: $0.usedPercent, windowMinutes: 300, resetsAt: $0.resetsAt) },
+                        weekly: r.week.map { RateWindow(usedPercent: $0.usedPercent, windowMinutes: 10080, resetsAt: $0.resetsAt) },
+                        status: nil, asOf: r.fetchedAt)
+                case .failure(let e):
+                    if !self.claudeLimits.hasData { self.claudeLimits = LimitInfo(status: e.localizedDescription) }
+                }
+            }
+            return
+        }
+        guard claudeLimitsEnabled else { claudeToken = nil; claudeLimits = LimitInfo(status: "Install the Claude Code CLI to show limits"); return }
         limitsInFlight = true
         if userInitiated && !claudeLimits.hasData { claudeLimits = LimitInfo(status: "Checking…") }
         let cached = claudeToken
@@ -69,15 +95,15 @@ final class Monitor: ObservableObject {
     }
 
     // Histories (oldest → newest), always `historyLength` long
-    @Published var cpuHistory = Monitor.blank
-    @Published var gpuHistory = Monitor.blank
-    @Published var memHistory = Monitor.blank
-    @Published var downHistory = Monitor.blank
-    @Published var upHistory = Monitor.blank
-    @Published var powerHistory = Monitor.blank   // system load W
-    @Published var batteryHistory = Monitor.blank // battery %
-    @Published var diskReadHistory = Monitor.blank
-    @Published var diskWriteHistory = Monitor.blank
+    private(set) var cpuHistory = Monitor.blank
+    private(set) var gpuHistory = Monitor.blank
+    private(set) var memHistory = Monitor.blank
+    private(set) var downHistory = Monitor.blank
+    private(set) var upHistory = Monitor.blank
+    private(set) var powerHistory = Monitor.blank   // system load W
+    private(set) var batteryHistory = Monitor.blank // battery %
+    private(set) var diskReadHistory = Monitor.blank
+    private(set) var diskWriteHistory = Monitor.blank
 
     static var blank: [Double] { Array(repeating: 0, count: historyLength) }
 
@@ -100,14 +126,17 @@ final class Monitor: ObservableObject {
         reschedule()
         refreshAI()
         aiTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.refreshAI() }
+        aiTimer?.tolerance = 10   // let macOS coalesce wake-ups (energy)
         refreshClaudeLimits()
         // Limits change slowly; poll gently to stay well clear of any API rate limiting.
-        limitsTimer = Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in self?.refreshClaudeLimits() }
+        limitsTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in self?.refreshClaudeLimits() }
+        limitsTimer?.tolerance = 30
     }
 
     func reschedule() {
         timer?.invalidate()
         let t = Timer(timeInterval: refreshInterval, repeats: true) { [weak self] _ in self?.tick() }
+        t.tolerance = refreshInterval * 0.1
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -115,8 +144,10 @@ final class Monitor: ObservableObject {
     func refreshAI() {
         aiQueue.async { [weak self] in
             guard let self else { return }
-            let c = self.aiReader.readClaude()
-            let x = self.aiReader.readCodex()
+            // Parsing creates many short-lived Foundation objects: drain them right away,
+            // then hand freed large buffers back to macOS so the footprint stays small.
+            let (c, x) = autoreleasepool { (self.aiReader.readClaude(), self.aiReader.readCodex()) }
+            malloc_zone_pressure_relief(nil, 0)
             DispatchQueue.main.async { self.claude = c; self.codex = x }
         }
     }
@@ -126,14 +157,18 @@ final class Monitor: ObservableObject {
         if arr.count > Self.historyLength { arr.removeFirst(arr.count - Self.historyLength) }
     }
 
+    /// All live stats change together, so announce one change per tick instead of ~17
+    /// (each @Published setter would invalidate every view observing the monitor).
     func tick() {
+        objectWillChange.send()
         cpu = cpuSampler.sample()
         gpu = sampleGPU()
         memory = sampleMemory()
         battery = sampleBattery()
         net = netSampler.sample()
         disk = diskSampler.sample()
-        aiApps = AIAppsSampler.sample()
+        tickCount &+= 1
+        if tickCount % 5 == 1 { aiApps = AIAppsSampler.sample() }
         uptime = systemUptime()
         thermal = ProcessInfo.processInfo.thermalState
 
@@ -146,6 +181,8 @@ final class Monitor: ObservableObject {
         push(&batteryHistory, Double(battery.percent))
         push(&diskReadHistory, disk.read)
         push(&diskWriteHistory, disk.write)
+        let label = menuBarText
+        if MenuBarModel.shared.text != label { MenuBarModel.shared.text = label }
     }
 
     var thermalText: String {

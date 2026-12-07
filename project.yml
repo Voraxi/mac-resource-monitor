@@ -31,6 +31,9 @@ targets:
         NSHumanReadableCopyright: Reads your Mac's stats locally. Nothing leaves your computer.
         NSLocationWhenInUseUsageDescription: macOS only reveals the Wi-Fi network name to apps with Location access.
         RMAppGroupID: $(TeamIdentifierPrefix)resourcemonitor
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.local.resourcemonitor
+            CFBundleURLSchemes: [resourcemonitor]
     entitlements:
       path: Config/App.entitlements
       properties:

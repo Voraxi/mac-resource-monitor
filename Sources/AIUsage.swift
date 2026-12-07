@@ -44,80 +44,135 @@ struct AIUsage {
 
 final class AIUsageReader {
     private let fm = FileManager.default
-    private var cache: [String: (Date, [TokenEntry], Any?)] = [:]
     private let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
     private let isoPlain = ISO8601DateFormatter()
+
+    /// Per-file parse state, so a log is only ever read once: later passes start at `offset`.
+    private struct FileState {
+        var mtime: Date
+        var offset: Int
+        var entries: [TokenEntry]
+        var ids: [Int]                          // hashed message ids (Claude dedupe)
+        var limits: (Date, [String: Any])?      // Codex rate limits seen in this file
+        var model: String                       // Codex: model from the last turn_context
+    }
+    private var claudeFiles: [String: FileState] = [:]
+    private var codexFiles: [String: FileState] = [:]
 
     private func parseDate(_ s: String?) -> Date? {
         guard let s else { return nil }
         return iso.date(from: s) ?? isoPlain.date(from: s)
     }
 
-    private func recentFiles(in roots: [String], days: Int = 8) -> [URL] {
+    private func recentFiles(in roots: [String], days: Int = 8) -> [(URL, Date)] {
         let cutoff = Date().addingTimeInterval(-Double(days) * 86400)
-        var out: [URL] = []
+        var out: [(URL, Date)] = []
         for root in roots {
             let url = URL(fileURLWithPath: (root as NSString).expandingTildeInPath)
             guard let e = fm.enumerator(at: url, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { continue }
             for case let f as URL in e where f.pathExtension == "jsonl" {
                 if let m = try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, m >= cutoff {
-                    out.append(f)
+                    out.append((f, m))
                 }
             }
         }
         return out
     }
 
-    private func lines(_ url: URL, containing needle: String) -> [[String: Any]] {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
-        var result: [[String: Any]] = []
-        let needleData = Data(needle.utf8)
-        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            var start = 0
-            let n = raw.count
-            while start < n {
-                var end = start
-                while end < n && raw[end] != 0x0A { end += 1 }
-                let slice = data[start..<end]
-                if slice.range(of: needleData) != nil,
-                   let obj = try? JSONSerialization.jsonObject(with: slice) as? [String: Any] {
-                    result.append(obj)
-                }
-                start = end + 1
-            }
+    // MARK: Byte scanning over memory-mapped files (no copies, no full JSON decode)
+
+    /// Maps the file read-only. Mapped pages are clean and file-backed, so they don't count
+    /// toward the app's memory footprint the way `readToEnd()` copies did.
+    private func withMapped<T>(_ url: URL, _ body: (UnsafeRawPointer, Int) -> T) -> T? {
+        guard let data = try? Data(contentsOf: url, options: .alwaysMapped), !data.isEmpty else { return nil }
+        return data.withUnsafeBytes { raw in raw.baseAddress.map { body($0, raw.count) } }
+    }
+
+    private static func pat(_ s: String) -> [UInt8] { Array(s.utf8) }
+
+    /// First occurrence of `p` in [lo, hi).
+    private static func find(_ p: [UInt8], _ b: UnsafeRawPointer, _ lo: Int, _ hi: Int) -> Int? {
+        guard hi - lo >= p.count, let r = memmem(b + lo, hi - lo, p, p.count) else { return nil }
+        return b.distance(to: UnsafeRawPointer(r))
+    }
+
+    /// Last occurrence of `p` in [lo, hi).
+    private static func findLast(_ p: [UInt8], _ b: UnsafeRawPointer, _ lo: Int, _ hi: Int) -> Int? {
+        var at = lo, last: Int?
+        while let i = find(p, b, at, hi) { last = i; at = i + 1 }
+        return last
+    }
+
+    /// The string value right after a `"key":"` pattern found at `i` (no escapes expected).
+    private static func stringAt(_ i: Int, _ p: [UInt8], _ b: UnsafeRawPointer, _ hi: Int) -> String? {
+        let s = i + p.count
+        guard s < hi, let q = memchr(b + s, 0x22, min(hi - s, 512)) else { return nil }
+        let e = b.distance(to: UnsafeRawPointer(q))
+        return String(decoding: UnsafeRawBufferPointer(start: b + s, count: e - s), as: UTF8.self)
+    }
+
+    /// The integer right after a `"key":` pattern found at `i`.
+    private static func intAt(_ i: Int, _ p: [UInt8], _ b: UnsafeRawPointer, _ hi: Int) -> Double {
+        var j = i + p.count, v = 0.0
+        let bytes = b.assumingMemoryBound(to: UInt8.self)
+        while j < hi, bytes[j] >= 0x30, bytes[j] <= 0x39 { v = v * 10 + Double(bytes[j] - 0x30); j += 1 }
+        return v
+    }
+
+    /// Calls `body(lineStart, lineEnd)` for each complete line from `offset`; returns the
+    /// offset just past the last complete line (an unfinished last line is left for next time).
+    private static func forEachLine(_ b: UnsafeRawPointer, _ n: Int, from offset: Int, _ body: (Int, Int) -> Void) -> Int {
+        var s = offset
+        while s < n, let nl = memchr(b + s, 0x0A, n - s) {
+            let e = b.distance(to: UnsafeRawPointer(nl))
+            if e > s { body(s, e) }
+            s = e + 1
         }
-        return result
+        return s
+    }
+
+    // Claude patterns. Structural keys only: inside JSON strings every quote is escaped (\"),
+    // so these exact byte sequences can't match quoted text.
+    private static let pUsage = pat("\"usage\":{\"input_tokens\":")
+    private static let pInput = pat("\"input_tokens\":")
+    private static let pOutput = pat("\"output_tokens\":")
+    private static let pCacheW = pat("\"cache_creation_input_tokens\":")
+    private static let pCacheR = pat("\"cache_read_input_tokens\":")
+    private static let pAssistant = pat("\"type\":\"assistant\"")
+    private static let pMessage = pat("\"message\":{")
+    private static let pId = pat("\"id\":\"")
+    private static let pModel = pat("\"model\":\"")
+    private static let pRequest = pat("\"requestId\":\"")
+    private static let pTimestamp = pat("\"timestamp\":\"")
+
+    /// Extracts one Claude assistant message's usage from a line without decoding the JSON.
+    private func claudeEntry(_ b: UnsafeRawPointer, _ s: Int, _ e: Int) -> (TokenEntry, Int)? {
+        typealias R = AIUsageReader
+        guard let u = R.find(R.pUsage, b, s, e), R.find(R.pAssistant, b, s, e) != nil else { return nil }
+        let uEnd = min(e, u + 2000)
+        let input = R.intAt(u + R.pUsage.count - R.pInput.count, R.pInput, b, uEnd)
+        let output = R.find(R.pOutput, b, u, uEnd).map { R.intAt($0, R.pOutput, b, uEnd) } ?? 0
+        let cw = R.find(R.pCacheW, b, u, uEnd).map { R.intAt($0, R.pCacheW, b, uEnd) } ?? 0
+        let cr = R.find(R.pCacheR, b, u, uEnd).map { R.intAt($0, R.pCacheR, b, uEnd) } ?? 0
+        guard let ts = R.findLast(R.pTimestamp, b, s, e), let date = parseDate(R.stringAt(ts, R.pTimestamp, b, e)) else { return nil }
+        let msg = R.find(R.pMessage, b, s, e) ?? s
+        let model = R.find(R.pModel, b, msg, e).flatMap { R.stringAt($0, R.pModel, b, e) } ?? "unknown"
+        let mid = R.find(R.pId, b, msg, e).flatMap { R.stringAt($0, R.pId, b, e) } ?? "\(s)"
+        let rid = R.find(R.pRequest, b, s, e).flatMap { R.stringAt($0, R.pRequest, b, e) } ?? ""
+        var h = Hasher(); h.combine(mid); h.combine(rid)
+        return (TokenEntry(date: date, input: input, output: output, cacheWrite: cw, cacheRead: cr, model: model), h.finalize())
     }
 
     // MARK: Current details (model, effort, …)
 
-    /// Reads the last ~4 MB of a log as text (newest lines are at the end).
-    private func tail(_ url: URL, bytes: Int = 4_000_000) -> String {
-        guard let h = try? FileHandle(forReadingFrom: url) else { return "" }
-        defer { try? h.close() }
-        let size = (try? h.seekToEnd()) ?? 0
-        try? h.seek(toOffset: size > UInt64(bytes) ? size - UInt64(bytes) : 0)
-        let data = (try? h.readToEnd()) ?? Data()
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    private func lastMatch(_ pattern: String, in text: String) -> String? {
-        guard let re = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let ns = text as NSString
-        guard let m = re.matches(in: text, range: NSRange(location: 0, length: ns.length)).last, m.numberOfRanges > 1 else { return nil }
-        return ns.substring(with: m.range(at: 1))
-    }
-
-    private func newest(_ files: [URL]) -> (URL?, Int) {
-        let dated = files.compactMap { f -> (URL, Date)? in
-            guard let d = try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
-            return (f, d)
-        }
-        let active = dated.filter { Date().timeIntervalSince($0.1) < 600 }.count
-        return (dated.max { $0.1 < $1.1 }?.0, active)
-    }
+    private static let pEffort = pat("\"output_config\":{\"effort\":\"")
+    private static let pClaudeModel = pat("\"model\":\"claude-")
+    private static let pSpeed = pat("\"speed\":\"")
+    private static let pEntry = pat("\"entrypoint\":\"")
+    private static let pPerm = pat("\"permissionMode\":\"")
+    private static let pTurn = pat("\"type\":\"turn_context\"")
 
     static func prettyModel(_ m: String) -> String {
         // claude-opus-5-5 → Opus 5.5 ; gpt-6.1-sol → GPT-6.1 Sol
@@ -133,31 +188,49 @@ final class AIUsageReader {
         return family.capitalized + (version.isEmpty ? "" : " " + version)
     }
 
-    private func claudeDetails(into u: inout AIUsage, files: [URL]) {
-        let (file, active) = newest(files)
-        u.activeSessions = active
-        guard let file else { return }
-        let t = tail(file)
-        if let m = lastMatch(#""model":"(claude-[a-z0-9.-]+)""#, in: t) { u.model = Self.prettyModel(m) }
-        if let e = lastMatch(#""output_config":\{[^}]*"effort":"([a-z]+)""#, in: t) { u.effort = e.capitalized }
-        if let sp = lastMatch(#""speed":"([a-z]+)""#, in: t) { u.speed = sp.capitalized }
-        if let ep = lastMatch(#""entrypoint":"([a-z-]+)""#, in: t) {
+    /// Newest logs first; fills model/effort/speed/source/mode from the most recent mention of each.
+    private func claudeDetails(into u: inout AIUsage, files: [(URL, Date)]) {
+        typealias R = AIUsageReader
+        let sorted = files.sorted { $0.1 > $1.1 }
+        u.activeSessions = sorted.filter { Date().timeIntervalSince($0.1) < 600 }.count
+        var model: String?, effort: String?, speed: String?, entry: String?, perm: String?
+        for (f, _) in sorted.prefix(6) {
+            _ = withMapped(f) { b, n in
+                let lo = max(0, n - 8_000_000)
+                func last(_ p: [UInt8]) -> String? { R.findLast(p, b, lo, n).flatMap { R.stringAt($0, p, b, n) } }
+                if model == nil { model = last(R.pClaudeModel).map { "claude-" + $0 } }
+                if effort == nil { effort = last(R.pEffort) }
+                if speed == nil { speed = last(R.pSpeed) }
+                if entry == nil { entry = last(R.pEntry) }
+                if perm == nil { perm = last(R.pPerm) }
+            }
+            if model != nil, effort != nil, speed != nil, entry != nil, perm != nil { break }
+        }
+        if let model { u.model = Self.prettyModel(model) }
+        if let effort { u.effort = effort.capitalized }
+        if let speed { u.speed = speed.capitalized }
+        if let ep = entry {
             u.source = ep == "claude-desktop" ? "Desktop app" : ep == "cli" ? "CLI" : ep.replacingOccurrences(of: "-", with: " ").capitalized
         }
-        if let pm = lastMatch(#""permissionMode":"([A-Za-z]+)""#, in: t) {
+        if let pm = perm {
             let names = ["default": "Ask", "acceptEdits": "Accept edits", "plan": "Plan", "auto": "Auto", "bypassPermissions": "Bypass"]
             u.mode = names[pm] ?? pm
         }
     }
 
-    private func codexDetails(into u: inout AIUsage, files: [URL]) {
-        let (file, active) = newest(files)
-        u.activeSessions = active
-        guard let file else { return }
-        let t = tail(file, bytes: 2_000_000)
-        guard let line = t.split(separator: "\n").last(where: { $0.contains("\"turn_context\"") }),
-              let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-              let p = obj["payload"] as? [String: Any] else { return }
+    private func codexDetails(into u: inout AIUsage, files: [(URL, Date)]) {
+        typealias R = AIUsageReader
+        u.activeSessions = files.filter { Date().timeIntervalSince($0.1) < 600 }.count
+        guard let file = files.max(by: { $0.1 < $1.1 })?.0 else { return }
+        let obj: [String: Any]? = withMapped(file) { b, n in
+            guard let i = R.findLast(R.pTurn, b, max(0, n - 4_000_000), n) else { return nil }
+            var s = i
+            let bytes = b.assumingMemoryBound(to: UInt8.self)
+            while s > 0, bytes[s - 1] != 0x0A { s -= 1 }
+            let e = memchr(b + i, 0x0A, n - i).map { b.distance(to: UnsafeRawPointer($0)) } ?? n
+            return try? JSONSerialization.jsonObject(with: Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: b + s), count: e - s, deallocator: .none)) as? [String: Any]
+        } ?? nil
+        guard let p = obj?["payload"] as? [String: Any] else { return }
         let settings = (p["collaboration_mode"] as? [String: Any])?["settings"] as? [String: Any]
         if let m = (p["model"] as? String) ?? (settings?["model"] as? String) { u.model = Self.prettyModel(m) }
         if let e = (p["effort"] as? String) ?? (settings?["reasoning_effort"] as? String) { u.effort = e.capitalized }
@@ -171,35 +244,31 @@ final class AIUsageReader {
     // MARK: Claude
 
     func readClaude() -> AIUsage {
-        var seen = Set<String>()
+        var seen = Set<Int>()
         var entries: [TokenEntry] = []
-        for f in recentFiles(in: ["~/.claude/projects"]) {
-            let mtime = (try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            var parsed: [TokenEntry]
-            if let c = cache[f.path], c.0 == mtime, let ids = c.2 as? [String] {
-                for (e, id) in zip(c.1, ids) where seen.insert(id).inserted { entries.append(e) }
-                continue
+        let files = recentFiles(in: ["~/.claude/projects"])
+        var live = Set<String>()
+        for (f, mtime) in files {
+            live.insert(f.path)
+            var st = claudeFiles[f.path] ?? FileState(mtime: .distantPast, offset: 0, entries: [], ids: [], limits: nil, model: "")
+            if st.mtime != mtime {
+                autoreleasepool {
+                    _ = withMapped(f) { b, n in
+                        if st.offset > n { st.offset = 0; st.entries = []; st.ids = [] }   // file was replaced
+                        st.offset = Self.forEachLine(b, n, from: st.offset) { s, e in
+                            if let (entry, id) = claudeEntry(b, s, e) { st.entries.append(entry); st.ids.append(id) }
+                        }
+                    }
+                }
+                st.mtime = mtime
+                claudeFiles[f.path] = st
             }
-            parsed = []
-            var ids: [String] = []
-            for o in lines(f, containing: "\"usage\"") {
-                guard o["type"] as? String == "assistant",
-                      let msg = o["message"] as? [String: Any],
-                      let u = msg["usage"] as? [String: Any],
-                      let date = parseDate(o["timestamp"] as? String) else { continue }
-                let id = (msg["id"] as? String ?? UUID().uuidString) + (o["requestId"] as? String ?? "")
-                func d(_ k: String) -> Double { (u[k] as? NSNumber)?.doubleValue ?? 0 }
-                parsed.append(TokenEntry(date: date, input: d("input_tokens"), output: d("output_tokens"),
-                                         cacheWrite: d("cache_creation_input_tokens"), cacheRead: d("cache_read_input_tokens"),
-                                         model: msg["model"] as? String ?? "unknown"))
-                ids.append(id)
-            }
-            cache[f.path] = (mtime, parsed, ids)
-            for (e, id) in zip(parsed, ids) where seen.insert(id).inserted { entries.append(e) }
+            for (e, id) in zip(st.entries, st.ids) where seen.insert(id).inserted { entries.append(e) }
         }
+        claudeFiles = claudeFiles.filter { live.contains($0.key) }   // forget logs older than 8 days
         var u = aggregate(entries)
         u.available = !entries.isEmpty || fm.fileExists(atPath: ("~/.claude/projects" as NSString).expandingTildeInPath)
-        claudeDetails(into: &u, files: recentFiles(in: ["~/.claude/projects"], days: 2))
+        claudeDetails(into: &u, files: files.filter { Date().timeIntervalSince($0.1) < 2 * 86400 })
         // 5-hour session blocks (same rule Claude's limits use: window starts at first message, rounded to the hour)
         let sorted = entries.sorted { $0.date < $1.date }
         var blockStart: Date?, blockTokens = 0.0, lastDate: Date?
@@ -222,38 +291,47 @@ final class AIUsageReader {
 
     // MARK: Codex / ChatGPT
 
+    private static let pTokenCount = pat("\"token_count\"")
+
     func readCodex() -> AIUsage {
+        typealias R = AIUsageReader
         var entries: [TokenEntry] = []
         var latestLimits: (Date, [String: Any])?
         let files = recentFiles(in: ["~/.codex/sessions", "~/.codex/archived_sessions"])
-        for f in files {
-            let mtime = (try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            var parsed: [TokenEntry] = []
-            var limits: (Date, [String: Any])?
-            if let c = cache[f.path], c.0 == mtime {
-                parsed = c.1
-                limits = c.2 as? (Date, [String: Any])
-            } else {
-                var model = "codex"
-                for o in lines(f, containing: "\"token_count\"") + lines(f, containing: "\"turn_context\"") {
-                    if o["type"] as? String == "turn_context", let p = o["payload"] as? [String: Any], let m = p["model"] as? String { model = m; continue }
-                    guard let p = o["payload"] as? [String: Any], p["type"] as? String == "token_count",
-                          let date = parseDate(o["timestamp"] as? String) else { continue }
-                    if let info = p["info"] as? [String: Any], let last = info["last_token_usage"] as? [String: Any] {
-                        func d(_ k: String) -> Double { (last[k] as? NSNumber)?.doubleValue ?? 0 }
-                        let cached = d("cached_input_tokens")
-                        parsed.append(TokenEntry(date: date, input: max(0, d("input_tokens") - cached), output: d("output_tokens"),
-                                                 cacheWrite: 0, cacheRead: cached, model: model))
-                    }
-                    if let rl = p["rate_limits"] as? [String: Any], rl["primary"] is [String: Any] {
-                        if limits == nil || date > limits!.0 { limits = (date, rl) }
+        var live = Set<String>()
+        for (f, mtime) in files {
+            live.insert(f.path)
+            var st = codexFiles[f.path] ?? FileState(mtime: .distantPast, offset: 0, entries: [], ids: [], limits: nil, model: "codex")
+            if st.mtime != mtime {
+                autoreleasepool {
+                    _ = withMapped(f) { b, n in
+                        if st.offset > n { st = FileState(mtime: .distantPast, offset: 0, entries: [], ids: [], limits: nil, model: "codex") }
+                        st.offset = R.forEachLine(b, n, from: st.offset) { s, e in
+                            let isTurn = R.find(R.pTurn, b, s, min(e, s + 200)) != nil
+                            guard isTurn || R.find(R.pTokenCount, b, s, e) != nil,
+                                  let o = try? JSONSerialization.jsonObject(with: Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: b + s), count: e - s, deallocator: .none)) as? [String: Any],
+                                  let p = o["payload"] as? [String: Any] else { return }
+                            if isTurn { if let m = p["model"] as? String { st.model = m }; return }
+                            guard p["type"] as? String == "token_count", let date = parseDate(o["timestamp"] as? String) else { return }
+                            if let info = p["info"] as? [String: Any], let last = info["last_token_usage"] as? [String: Any] {
+                                func d(_ k: String) -> Double { (last[k] as? NSNumber)?.doubleValue ?? 0 }
+                                let cached = d("cached_input_tokens")
+                                st.entries.append(TokenEntry(date: date, input: max(0, d("input_tokens") - cached), output: d("output_tokens"),
+                                                             cacheWrite: 0, cacheRead: cached, model: st.model))
+                            }
+                            if let rl = p["rate_limits"] as? [String: Any], rl["primary"] is [String: Any] {
+                                if st.limits == nil || date > st.limits!.0 { st.limits = (date, rl) }
+                            }
+                        }
                     }
                 }
-                cache[f.path] = (mtime, parsed, limits as Any?)
+                st.mtime = mtime
+                codexFiles[f.path] = st
             }
-            entries += parsed
-            if let l = limits, latestLimits == nil || l.0 > latestLimits!.0 { latestLimits = l }
+            entries += st.entries
+            if let l = st.limits, latestLimits == nil || l.0 > latestLimits!.0 { latestLimits = l }
         }
+        codexFiles = codexFiles.filter { live.contains($0.key) }
         var u = aggregate(entries)
         u.available = !files.isEmpty || fm.fileExists(atPath: ("~/.codex" as NSString).expandingTildeInPath)
         codexDetails(into: &u, files: files)

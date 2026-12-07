@@ -29,18 +29,33 @@ enum AIAppsSampler {
         Rule(name: "LM Studio", color: Color(red: 0.6, green: 0.5, blue: 0.95)) { p, _ in p.contains("/LM Studio.app/") },
     ]
 
+    /// pid → index into `rules` (-1 = not an AI app). A process's executable never changes,
+    /// so each pid's path is looked up once instead of on every scan (~800 processes).
+    private static var classified: [pid_t: Int] = [:]
+    private static let lock = NSLock()
+
     static func sample() -> [AIAppMemory] {
+        lock.lock(); defer { lock.unlock() }
         let count = proc_listallpids(nil, 0)
         guard count > 0 else { return [] }
         var pids = [pid_t](repeating: 0, count: Int(count) + 64)
         let n = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
-        var totals: [String: (Double, Int)] = [:]
+        var totals = [(Double, Int)](repeating: (0, 0), count: rules.count)
         var pathBuf = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        var next: [pid_t: Int] = [:]
+        next.reserveCapacity(n)
         for pid in pids.prefix(n) where pid > 0 {
-            guard proc_pidpath(pid, &pathBuf, UInt32(pathBuf.count)) > 0 else { continue }
-            let path = String(cString: pathBuf)
-            let exe = (path as NSString).lastPathComponent
-            guard let rule = rules.first(where: { $0.match(path, exe) }) else { continue }
+            let idx: Int
+            if let known = classified[pid] {
+                idx = known
+            } else {
+                guard proc_pidpath(pid, &pathBuf, UInt32(pathBuf.count)) > 0 else { continue }
+                let path = String(cString: pathBuf)
+                let exe = (path as NSString).lastPathComponent
+                idx = rules.firstIndex(where: { $0.match(path, exe) }) ?? -1
+            }
+            next[pid] = idx                       // drops pids that exited
+            guard idx >= 0 else { continue }
             var info = rusage_info_v4()
             let ok = withUnsafeMutablePointer(to: &info) {
                 $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
@@ -48,12 +63,13 @@ enum AIAppsSampler {
                 }
             }
             guard ok == 0 else { continue }
-            let cur = totals[rule.name] ?? (0, 0)
-            totals[rule.name] = (cur.0 + Double(info.ri_phys_footprint), cur.1 + 1)
+            totals[idx].0 += Double(info.ri_phys_footprint)
+            totals[idx].1 += 1
         }
-        return rules.compactMap { r in
-            guard let t = totals[r.name], t.0 > 0 else { return nil }
-            return AIAppMemory(name: r.name, bytes: t.0, processes: t.1, color: r.color)
+        classified = next
+        return rules.indices.compactMap { i in
+            guard totals[i].0 > 0 else { return nil }
+            return AIAppMemory(name: rules[i].name, bytes: totals[i].0, processes: totals[i].1, color: rules[i].color)
         }
         .sorted { $0.bytes > $1.bytes }
     }

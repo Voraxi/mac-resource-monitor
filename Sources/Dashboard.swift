@@ -53,8 +53,10 @@ enum DashPage: String, CaseIterable, Identifiable, Hashable {
 
 /// Main app window: a sidebar of areas and a detail page with full charts.
 struct DashboardView: View {
-    @EnvironmentObject var m: Monitor
+    // Deliberately does NOT observe the Monitor: the split view, sidebar and toolbar must not
+    // re-evaluate on every 2 s tick. Live values are read by small leaf views instead.
     @State private var selection: DashPage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(initial: DashPage = .overview) {
         _selection = State(initialValue: initial)
@@ -77,12 +79,49 @@ struct DashboardView: View {
                 DetailPage(page: page, select: { selection = $0 })
                     .padding(24)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .id(page)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
             }
+            .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.88), value: page)
             .navigationTitle(page.title)
-            .navigationSubtitle("Up \(Fmt.duration(m.uptime)) · \(m.thermalText)")
+            .background(UptimeSubtitle())
         }
         .frame(minWidth: 820, minHeight: 560)
+        // Widgets open resourcemonitor://<page>; App.swift's onOpenURL forwards it here.
+        .onReceive(DashboardRouter.shared.$requested) { req in
+            if let r = req, let p = DashPage(rawValue: r) {
+                selection = p
+                DashboardRouter.shared.requested = nil
+            }
+        }
     }
+}
+
+/// Window subtitle ("Up 12d 1h · Cool"), refreshed once a minute instead of every tick.
+private struct UptimeSubtitle: View {
+    var body: some View {
+        TimelineView(.everyMinute) { _ in
+            Color.clear.navigationSubtitle("Up \(Fmt.duration(systemUptime())) · \(Self.thermal())")
+        }
+    }
+    static func thermal() -> String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return "Cool"
+        case .fair: return "Warm"
+        case .serious: return "Hot"
+        case .critical: return "Critical"
+        @unknown default: return "—"
+        }
+    }
+}
+
+/// Skips re-evaluating `content` unless `key` changed. Wrap tick-driven leaves whose
+/// displayed values are usually unchanged (storage, AI, limits) so they don't relayout.
+private struct Stable<Content: View>: View, Equatable {
+    let key: String
+    @ViewBuilder let content: () -> Content
+    static func == (a: Stable, b: Stable) -> Bool { a.key == b.key }
+    var body: some View { content() }
 }
 
 private struct SidebarRow: View {
@@ -239,7 +278,7 @@ private struct DashRing: View {
                 .trim(from: 0, to: max(0.002, min(1, value)))
                 .stroke(color, style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.5), value: value)
+                .animation(.easeOut(duration: 0.35), value: (value * 50).rounded())
             if let slice, slice > 0.005 {
                 Circle()
                     .trim(from: 0, to: min(slice, value))
@@ -287,7 +326,11 @@ private struct TimeChart: View {
         let span = Double(Monitor.historyLength - 1) * interval
         let all: [[TimePoint]] = series.map { s in
             let v = validSamples(s.values, interval: interval)
-            return v.enumerated().map { TimePoint(id: $0.offset, t: -Double(v.count - 1 - $0.offset) * interval, v: $0.element) }
+            // Downsample to at most 90 points (every other sample) — same shape, half the marks.
+            let step = v.count > 90 ? 2 : 1
+            return stride(from: v.count - 1, through: 0, by: -step).reversed().map { i in
+                TimePoint(id: i, t: -Double(v.count - 1 - i) * interval, v: v[i])
+            }
         }
         let peak = all.flatMap { $0 }.map(\.v).max() ?? 0
         let yTicks = yMax != nil ? [0, 0.25, 0.5, 0.75, 1].map { $0 * yMax! } : niceTicks(maxValue: peak)
@@ -311,6 +354,7 @@ private struct TimeChart: View {
         }
         .chartXScale(domain: -span...0)
         .chartYScale(domain: 0...top)
+        .transaction { $0.animation = nil }
         .chartXAxis {
             AxisMarks(values: Self.xTicks(span)) { v in
                 let s = v.as(Double.self) ?? 0
@@ -393,24 +437,10 @@ private struct MiniChart: View {
     let color: Color
     var yMax: Double? = nil
     var body: some View {
-        let v = validSamples(values, interval: m.refreshInterval)
-        let offset = Double(Monitor.historyLength - v.count)
-        let pts = v.enumerated().map { TimePoint(id: $0.offset, t: offset + Double($0.offset), v: $0.element) }
-        let top = yMax ?? max(v.max() ?? 0, 0.000_001)
-        Chart(pts) { p in
-            AreaMark(x: .value("t", p.t), y: .value("v", p.v))
-                .foregroundStyle(LinearGradient(colors: [color.opacity(0.3), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                .interpolationMethod(.monotone)
-            LineMark(x: .value("t", p.t), y: .value("v", p.v))
-                .foregroundStyle(color)
-                .lineStyle(StrokeStyle(lineWidth: 1.6))
-                .interpolationMethod(.monotone)
-        }
-        .chartXScale(domain: 0...Double(max(Monitor.historyLength - 1, 1)))
-        .chartYScale(domain: 0...top)
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .frame(height: 38)
+        // Tiles redraw every tick, so use the cheap Path sparkline instead of Swift Charts.
+        let v = Monitor.recent(values)
+        Sparkline(values: v, color: color, maxValue: yMax ?? max(v.max() ?? 0, 0.000_001))
+            .frame(height: 38)
         .accessibilityHidden(true)
     }
 }
@@ -418,58 +448,78 @@ private struct MiniChart: View {
 // MARK: - Overview
 
 private struct OverviewPage: View {
-    @EnvironmentObject var m: Monitor
     let select: (DashPage) -> Void
 
     var body: some View {
-        let b = m.battery
+        // This body has no Monitor dependency, so it is built once; only the tile bodies
+        // (OverviewTileBody) re-evaluate each tick, inside fixed-height tiles.
         VStack(alignment: .leading, spacing: 16) {
             PageHeader(title: "Your Mac right now",
-                       summary: "Updated every \(Int(m.refreshInterval)) s. Click a tile for details.")
+                       summary: "Updated every \(Int(max(UserDefaults.standard.double(forKey: "refreshInterval"), 1))) s. Click a tile for details.")
             AIUsageLeftOverview(select: select)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 16)], spacing: 16) {
-                Tile(page: .processor, select: select) {
-                    RingRow(value: m.cpu.total, color: Palette.cpu, text: Fmt.pct(m.cpu.total),
-                            line1: "User \(Fmt.pct(m.cpu.user)) · System \(Fmt.pct(m.cpu.system))",
-                            line2: "GPU \(Fmt.pct(m.gpu))")
-                    MiniChart(values: m.cpuHistory, color: Palette.cpu, yMax: 1)
-                }
-                Tile(page: .memory, select: select) {
-                    RingRow(value: m.memory.usedFraction, color: Palette.ram, text: Fmt.pct(m.memory.usedFraction),
-                            line1: "\(Fmt.gib(m.memory.used)) of \(Fmt.gib(m.memory.total)) · Pressure: \(pressureText(m.memory.pressureLevel))",
-                            line2: "AI apps: \(Fmt.gib(m.memorySplit.ai)) (\(Fmt.pct(m.memorySplit.aiFraction)))",
-                            slice: m.memorySplit.aiFraction)
-                    MiniChart(values: m.memHistory, color: Palette.ram, yMax: 1)
-                }
-                Tile(page: .battery, select: select) {
-                    RingRow(value: Double(b.percent) / 100, color: Palette.battery(b.percent, charging: b.isCharging),
-                            text: b.present ? "\(b.percent)%" : "—",
-                            line1: b.stateText,
-                            line2: b.present ? String(format: "Mac uses %.1f W · Health %@", b.systemLoad, Fmt.pct(b.health)) : "")
-                    MiniChart(values: m.powerHistory, color: .yellow)
-                }
-                Tile(page: .network, select: select) {
-                    HStack(spacing: 18) {
-                        Metric(label: "Download", value: Fmt.rate(m.net.down), color: Palette.net)
-                        Metric(label: "Upload", value: Fmt.rate(m.net.up), color: Palette.up)
-                    }
-                    MiniChart(values: m.downHistory, color: Palette.net)
-                }
-                Tile(page: .storage, select: select) {
-                    RingRow(value: m.disk.usedFraction, color: Palette.disk, text: Fmt.pct(m.disk.usedFraction),
-                            line1: "\(Fmt.bytes(m.disk.free)) free",
-                            line2: "Read \(Fmt.rate(m.disk.read)) · Write \(Fmt.rate(m.disk.write))")
-                    MiniChart(values: m.diskWriteHistory, color: Palette.disk)
-                }
-                Tile(page: .claude, select: select) {
-                    AITileBody(usage: m.claude, color: Palette.claude,
-                               detail: m.claude.blockEnds != nil ? "Session: \(Fmt.tokens(m.claude.blockTokens)) tokens" : "No active session")
-                }
-                Tile(page: .chatgpt, select: select) {
-                    AITileBody(usage: m.codex, color: Palette.chatgpt,
-                               detail: m.codex.primary.map { "5-hour limit: \(Int($0.usedPercent))% used" } ?? "No limit data yet")
+                ForEach([DashPage.processor, .memory, .battery, .network, .storage, .claude, .chatgpt]) { page in
+                    Tile(page: page, select: select) { OverviewTileBody(page: page) }
                 }
             }
+        }
+    }
+}
+
+/// Live content of one overview tile. The only overview view that observes the monitor.
+private struct OverviewTileBody: View {
+    @EnvironmentObject var m: Monitor
+    let page: DashPage
+
+    var body: some View {
+        switch page {
+        case .processor:
+            RingRow(value: m.cpu.total, color: Palette.cpu, text: Fmt.pct(m.cpu.total),
+                    line1: "User \(Fmt.pct(m.cpu.user)) · System \(Fmt.pct(m.cpu.system))",
+                    line2: "GPU \(Fmt.pct(m.gpu))")
+            MiniChart(values: m.cpuHistory, color: Palette.cpu, yMax: 1)
+        case .memory:
+            let split = m.memorySplit
+            RingRow(value: m.memory.usedFraction, color: Palette.ram, text: Fmt.pct(m.memory.usedFraction),
+                    line1: "\(Fmt.gib(m.memory.used)) of \(Fmt.gib(m.memory.total)) · Pressure: \(pressureText(m.memory.pressureLevel))",
+                    line2: "AI apps: \(Fmt.gib(split.ai)) (\(Fmt.pct(split.aiFraction)))",
+                    slice: split.aiFraction)
+            MiniChart(values: m.memHistory, color: Palette.ram, yMax: 1)
+        case .battery:
+            let b = m.battery
+            RingRow(value: Double(b.percent) / 100, color: Palette.battery(b.percent, charging: b.isCharging),
+                    text: b.present ? "\(b.percent)%" : "—",
+                    line1: b.stateText,
+                    line2: b.present ? String(format: "Mac uses %.1f W · Health %@", b.systemLoad, Fmt.pct(b.health)) : "")
+            MiniChart(values: m.powerHistory, color: .yellow)
+        case .network:
+            HStack(spacing: 18) {
+                Metric(label: "Download", value: Fmt.rate(m.net.down), color: Palette.net)
+                Metric(label: "Upload", value: Fmt.rate(m.net.up), color: Palette.up)
+            }
+            MiniChart(values: m.downHistory, color: Palette.net)
+        case .storage:
+            RingRow(value: m.disk.usedFraction, color: Palette.disk, text: Fmt.pct(m.disk.usedFraction),
+                    line1: "\(Fmt.bytes(m.disk.free)) free",
+                    line2: "Read \(Fmt.rate(m.disk.read)) · Write \(Fmt.rate(m.disk.write))")
+            MiniChart(values: m.diskWriteHistory, color: Palette.disk)
+        case .claude:
+            let u = m.claude
+            // Token totals change about once a minute; skip re-rendering in between.
+            Stable(key: "\(u.today)|\(u.blockTokens)|\(u.daily)|\(u.available)") {
+                AITileBody(usage: u, color: Palette.claude,
+                           detail: u.blockEnds != nil ? "Session: \(Fmt.tokens(u.blockTokens)) tokens" : "No active session")
+            }
+            .equatable()
+        case .chatgpt:
+            let u = m.codex
+            Stable(key: "\(u.today)|\(u.daily)|\(u.primary?.usedPercent ?? -1)|\(u.available)") {
+                AITileBody(usage: u, color: Palette.chatgpt,
+                           detail: u.primary.map { "5-hour limit: \(Int($0.usedPercent))% used" } ?? "No limit data yet")
+            }
+            .equatable()
+        default:
+            EmptyView()
         }
     }
 
@@ -497,7 +547,8 @@ private struct Tile<Content: View>: View {
                 content
             }
             .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: 180, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.primary.opacity(hover ? 0.08 : 0.045)))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
@@ -506,6 +557,8 @@ private struct Tile<Content: View>: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.12), value: hover)
+        .hoverLift()
+        .appearIn(DashPage.allCases.firstIndex(of: page) ?? 0)
         .accessibilityHint("Shows \(page.title) details")
     }
 }
@@ -950,10 +1003,7 @@ private struct FlowConnector: View {
     }
 
     private func arrowHead(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(active ? color : Color.secondary.opacity(0.3))
-            .padding(active ? 0 : 0)
+        FlowChevrons(pointsRight: name == "chevron.right", active: active, color: active ? color : .secondary, size: 14)
     }
 }
 
@@ -1384,12 +1434,20 @@ private struct AIUsageLeftOverview: View {
     let select: (DashPage) -> Void
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
-            OverviewLimit(page: .claude, select: select, info: m.claudeLimits,
-                          connect: m.claudeNeedsClick && !m.claudeLimitsEnabled ? { m.connectClaudeLimits() } : nil,
-                          retry: { m.connectClaudeLimits() })
-            OverviewLimit(page: .chatgpt, select: select, info: m.chatgptLimits, plan: m.codex.plan)
+        let c = m.claudeLimits, g = m.chatgptLimits
+        let needsConnect = m.claudeNeedsClick && !m.claudeLimitsEnabled
+        let key = [c, g].map { l in
+            "\(l.fiveHour?.usedPercent ?? -1)|\(l.weekly?.usedPercent ?? -1)|\(l.status ?? "")|\(l.asOf.map { Int($0.timeIntervalSince1970 / 60) } ?? 0)"
+        }.joined(separator: "/") + "|\(needsConnect)|\(m.codex.plan ?? "")|\(Int(Date().timeIntervalSince1970 / 60))"
+        Stable(key: key) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
+                OverviewLimit(page: .claude, select: select, info: c,
+                              connect: needsConnect ? { m.connectClaudeLimits() } : nil,
+                              retry: { m.connectClaudeLimits() })
+                OverviewLimit(page: .chatgpt, select: select, info: g, plan: m.codex.plan)
+            }
         }
+        .equatable()
     }
 }
 

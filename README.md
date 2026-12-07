@@ -55,6 +55,7 @@ Requires macOS 14+ and the Xcode Command Line Tools (`xcode-select --install`).
 ## Notes
 
 - **Wi-Fi name:** macOS hides the SSID from apps that don't have Location access. Everything else about Wi-Fi works without it.
-- **Claude limits (opt-in):** these need a Claude Code **CLI** sign-in. If you only use Claude Code inside the Claude desktop app, install the CLI, run `claude` once and sign in. click **Connect…** (or turn it on in Settings › AI). The app then reads Claude Code's sign-in from your Keychain, and macOS asks you to allow that. It fetches your 5-hour and 7-day usage from Anthropic, the same data Claude Code's `/usage` shows. The sign-in is never refreshed, changed or sent anywhere else. If it has expired, open Claude Code once.
+- **Claude limits:** read from the Claude Code CLI's own `/usage` command (local, no tokens, no Keychain prompts). Needs the CLI installed and signed in.
+- **Claude limits fallback (opt-in):** these need a Claude Code **CLI** sign-in. If you only use Claude Code inside the Claude desktop app, install the CLI, run `claude` once and sign in. click **Connect…** (or turn it on in Settings › AI). The app then reads Claude Code's sign-in from your Keychain, and macOS asks you to allow that. It fetches your 5-hour and 7-day usage from Anthropic, the same data Claude Code's `/usage` shows. The sign-in is never refreshed, changed or sent anywhere else. If it has expired, open Claude Code once.
 - **ChatGPT limits** come from Codex's local logs, so they update whenever Codex runs.
 - **Widgets need the Xcode build:** they're a WidgetKit extension, so the command-line build (`build.sh`) makes the app without them.
