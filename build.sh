@@ -12,7 +12,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -parse-as-library -module-name ResourceMonitor \
   -target "$(uname -m)-apple-macos14.0" -framework Charts \
   -framework SwiftUI -framework AppKit -framework IOKit -framework CoreWLAN -framework ServiceManagement \
-  Sources/*.swift -o "$APP/Contents/MacOS/ResourceMonitor"
+  Sources/*.swift Shared/*.swift -o "$APP/Contents/MacOS/ResourceMonitor"
 
 cp Info.plist "$APP/Contents/Info.plist"
 cp Icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"

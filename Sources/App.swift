@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(applyDockPolicy),
                                                name: UserDefaults.didChangeNotification, object: nil)
         Monitor.shared.start()
+        Monitor.shared.startWidgetSnapshots()
         WidgetController.shared.start()
     }
 

@@ -1,0 +1,72 @@
+name: ResourceMonitor
+options:
+  bundleIdPrefix: dev.local
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.1"
+    CURRENT_PROJECT_VERSION: "2"
+    DEVELOPMENT_TEAM: ${RM_TEAM_ID}
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: NO
+targets:
+  ResourceMonitor:
+    type: application
+    platform: macOS
+    sources:
+      - Sources
+      - Shared
+      - path: Icon/AppIcon.icns
+        buildPhase: resources
+    info:
+      path: Config/App-Info.plist
+      properties:
+        CFBundleName: Resource Monitor
+        CFBundleDisplayName: Resource Monitor
+        CFBundleIconFile: AppIcon
+        LSApplicationCategoryType: public.app-category.utilities
+        NSHumanReadableCopyright: Reads your Mac's stats locally. Nothing leaves your computer.
+        NSLocationWhenInUseUsageDescription: macOS only reveals the Wi-Fi network name to apps with Location access.
+        RMAppGroupID: $(TeamIdentifierPrefix)resourcemonitor
+    entitlements:
+      path: Config/App.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(TeamIdentifierPrefix)resourcemonitor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.local.resourcemonitor
+        PRODUCT_NAME: Resource Monitor
+        EXECUTABLE_NAME: ResourceMonitor
+        PRODUCT_MODULE_NAME: ResourceMonitor
+        OTHER_SWIFT_FLAGS: "-parse-as-library"
+    dependencies:
+      - target: ResourceWidgets
+        embed: true
+        codeSign: true
+  ResourceWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - Widgets
+      - Shared
+    info:
+      path: Config/Widgets-Info.plist
+      properties:
+        CFBundleDisplayName: Resource Monitor Widgets
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        RMAppGroupID: $(TeamIdentifierPrefix)resourcemonitor
+    entitlements:
+      path: Config/Widgets.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - $(TeamIdentifierPrefix)resourcemonitor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.local.resourcemonitor.widgets
+        PRODUCT_NAME: ResourceWidgets
