@@ -34,6 +34,16 @@ All of this is read locally from IOKit, Mach, sysctl, CoreWLAN and your own log 
 
 ## Build & run
 
+**With Xcode (app + desktop/Notification Center widgets):** install Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen), sign in under Xcode › Settings › Accounts, and put your team ID in `project.yml`. Then:
+
+```bash
+./build-xcode.sh install
+```
+
+It adds four widgets you can pick under **Edit Widgets**: System, Memory & AI apps, Battery and AI usage left. They refresh about every 5 minutes, which is as often as macOS allows; the app has to be running to feed them.
+
+**Without Xcode (app only, no gallery widgets):**
+
 ```bash
 ./build.sh            # → build/ResourceMonitor.app
 ./build.sh install    # copies to /Applications and launches

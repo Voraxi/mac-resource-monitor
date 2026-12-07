@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.1"
     CURRENT_PROJECT_VERSION: "2"
-    DEVELOPMENT_TEAM: ${RM_TEAM_ID}
+    DEVELOPMENT_TEAM: 5SJU82HF68  # your Personal Team (not secret; it is embedded in every signed build)
     CODE_SIGN_STYLE: Automatic
     ENABLE_HARDENED_RUNTIME: NO
 targets:

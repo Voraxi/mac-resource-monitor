@@ -82,10 +82,17 @@ struct WidgetSnapshot: Codable {
 
     // MARK: Preview data (widget gallery)
 
+    private static let previewWave: [Double] = (0..<60).map { (i: Int) -> Double in
+        let x = Double(i)
+        let wave: Double = 0.1 * sin(x / 6)
+        let jitter: Double = Double(i % 7) / 100
+        return 0.15 + wave + jitter
+    }
+
     static let preview = WidgetSnapshot(
         date: Date(), cpu: 0.21, gpu: 0.12,
-        cpuHistory: (0..<60).map { 0.15 + 0.1 * sin(Double($0) / 6) + Double($0 % 7) / 100 },
-        memHistory: (0..<60).map { 0.74 + Double($0 % 5) / 100 },
+        cpuHistory: previewWave,
+        memHistory: Array(repeating: 0.78, count: 60),
         memUsed: 14.4 * 1_073_741_824, memTotal: 18 * 1_073_741_824, memPressure: 1,
         aiMemory: 8.5 * 1_073_741_824,
         aiApps: [AIApp(name: "Claude", bytes: 4.7 * 1_073_741_824),
