@@ -91,7 +91,7 @@ struct PanelView: View {
             Spacer()
             Ring(value: m.gpu, color: Palette.gpu, title: "GPU", text: Fmt.pct(m.gpu))
             Spacer()
-            Ring(value: m.memory.usedFraction, color: Palette.ram, title: "Memory", text: Fmt.pct(m.memory.usedFraction))
+            Ring(value: m.memory.usedFraction, color: Palette.ram, title: "Memory", text: Fmt.pct(m.memory.usedFraction), slice: m.memorySplit.aiFraction)
             Spacer()
             if b.present {
                 Ring(value: Double(b.percent) / 100, color: Palette.battery(b.percent, charging: b.isCharging),
@@ -267,13 +267,23 @@ private struct MemoryCard: View {
         }()
         Card(title: "Memory", icon: "memorychip", tint: Palette.ram,
              trailing: "\(Fmt.gib(mem.used)) of \(Fmt.gib(mem.total))") {
-            SegmentBar(segments: [(mem.app, app), (mem.wired, wired), (mem.compressed, comp), (mem.cached, cached)],
+            let split = m.memorySplit
+            SegmentBar(segments: [(split.ai, Palette.ai), (split.otherApps, app), (split.wired, wired),
+                                  (split.compressed, comp), (split.cached, cached)],
                        total: mem.total, height: 12)
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.ai)
+                Text("AI apps").font(.system(size: 12, weight: .semibold))
+                Text("\(Fmt.gib(split.ai)) · \(Fmt.pct(split.aiFraction)) of RAM")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Palette.ai)
+                Spacer()
+            }
+            .accessibilityElement(children: .combine)
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 GridRow {
-                    LegendItem(color: app, label: "App", value: Fmt.gib(mem.app))
+                    LegendItem(color: app, label: "Other apps", value: Fmt.gib(split.otherApps))
                     LegendItem(color: wired, label: "Wired", value: Fmt.gib(mem.wired))
-                    LegendItem(color: comp, label: "Compressed", value: Fmt.gib(mem.compressed))
+                    LegendItem(color: comp, label: "Compressed", value: Fmt.gib(split.compressed))
                 }
                 GridRow {
                     LegendItem(color: cached, label: "Cached", value: Fmt.gib(mem.cached))

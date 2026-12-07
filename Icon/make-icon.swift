@@ -1,7 +1,6 @@
 // Renders the app icon (1024×1024 PNG) following the macOS icon grid:
 // an 824 pt continuous-corner body centered on a 1024 canvas, with a soft drop shadow.
-// Concept: a gauge — a 240° dial split into the app's three stat colors (CPU blue,
-// memory amber, battery green) with a white needle: "your Mac's vitals at a glance".
+// Concept: a monotone gauge: one white 240° arc, part filled, with a needle.
 // Usage: swiftc Icon/make-icon.swift -o mkicon && ./mkicon Icon/AppIcon-1024.png
 import SwiftUI
 import AppKit
@@ -34,42 +33,32 @@ struct Needle: Shape {
 }
 
 struct IconView: View {
-    let blue = Color(red: 0.22, green: 0.56, blue: 1.00)
-    let amber = Color(red: 1.00, green: 0.64, blue: 0.18)
-    let green = Color(red: 0.30, green: 0.84, blue: 0.44)
+    // Monotone: one white mark on graphite. A single 240° gauge arc (track + filled part)
+    // and a needle. No color, no ticks, no text.
+    let ink = Color.white
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 185, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.17, green: 0.20, blue: 0.28),
-                                              Color(red: 0.05, green: 0.06, blue: 0.10)],
+                .fill(LinearGradient(colors: [Color(white: 0.20), Color(white: 0.07)],
                                      startPoint: .top, endPoint: .bottom))
                 .overlay(
                     RoundedRectangle(cornerRadius: 185, style: .continuous)
-                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.02)],
+                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.02)],
                                                      startPoint: .top, endPoint: .bottom), lineWidth: 3)
                 )
                 .frame(width: 824, height: 824)
                 .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
 
             ZStack {
-                // 240° dial opening at the bottom, split into three stat colors.
-                // Butt caps where segments meet; round caps only on the two outer ends.
-                Segment(from: 150, to: 226, radius: 270).stroke(blue, style: StrokeStyle(lineWidth: 84, lineCap: .butt))
-                Segment(from: 232, to: 308, radius: 270).stroke(amber, style: StrokeStyle(lineWidth: 84, lineCap: .butt))
-                Segment(from: 314, to: 390, radius: 270).stroke(green, style: StrokeStyle(lineWidth: 84, lineCap: .butt))
-                Circle().fill(blue).frame(width: 84, height: 84).offset(x: 270 * cos(150 * .pi / 180), y: 270 * sin(150 * .pi / 180))
-                Circle().fill(green).frame(width: 84, height: 84).offset(x: 270 * cos(30 * .pi / 180), y: 270 * sin(30 * .pi / 180))
-                // Five tick marks inside the dial
-                ForEach(0..<5) { i in
-                    Segment(from: 150 + Double(i) * 60 - 1, to: 150 + Double(i) * 60 + 1, radius: 186)
-                        .stroke(Color.white.opacity(0.4), style: StrokeStyle(lineWidth: 32, lineCap: .round))
-                }
-                Needle(angle: 322, length: 232, base: 62).fill(Color.white)
-                Circle().fill(Color.white).frame(width: 104, height: 104)
-                Circle().fill(Color(red: 0.08, green: 0.09, blue: 0.14)).frame(width: 38, height: 38)
+                Segment(from: 150, to: 390, radius: 250)
+                    .stroke(ink.opacity(0.18), style: StrokeStyle(lineWidth: 64, lineCap: .round))
+                Segment(from: 150, to: 318, radius: 250)
+                    .stroke(ink, style: StrokeStyle(lineWidth: 64, lineCap: .round))
+                Needle(angle: 318, length: 168, base: 44).fill(ink)
+                Circle().fill(ink).frame(width: 64, height: 64)
             }
             .frame(width: 1024, height: 1024)
-            .offset(y: 66)
+            .offset(y: 56)
         }
         .frame(width: 1024, height: 1024)
     }

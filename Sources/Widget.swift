@@ -209,7 +209,7 @@ struct DesktopWidgetView: View {
             if detailed { Spacer(minLength: 0) }
             Ring(value: m.gpu, color: Palette.gpu, title: "GPU", text: Fmt.pct(m.gpu), size: size)
             if detailed { Spacer(minLength: 0) }
-            Ring(value: m.memory.usedFraction, color: Palette.ram, title: "Memory", text: Fmt.pct(m.memory.usedFraction), size: size)
+            Ring(value: m.memory.usedFraction, color: Palette.ram, title: "Memory", text: Fmt.pct(m.memory.usedFraction), size: size, slice: m.memorySplit.aiFraction)
             if b.present {
                 if detailed { Spacer(minLength: 0) }
                 Ring(value: Double(b.percent) / 100,
@@ -356,10 +356,19 @@ struct DesktopWidgetView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Memory pressure \(pText)")
                 }
-                Meter(value: m.memory.usedFraction, color: Palette.ram, label: "Memory used")
+                let split = m.memorySplit
+                SegmentBar(segments: [(split.ai, Palette.ai),
+                                      (m.memory.used - split.ai, Palette.ram)], total: m.memory.total, height: 6)
+                    .accessibilityLabel("Memory used")
+                    .accessibilityValue("\(Fmt.gib(m.memory.used)), AI apps \(Fmt.gib(split.ai))")
                 Text("\(Fmt.gib(m.memory.used)) of \(Fmt.gib(m.memory.total))")
                     .font(.system(size: 11, weight: .medium, design: .rounded)).monospacedDigit()
                     .secondaryText()
+                HStack(spacing: 4) {
+                    Circle().fill(Palette.ai).frame(width: 6, height: 6)
+                    Text("AI \(Fmt.gib(split.ai))").font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(Palette.ai)
+                }
             }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) {

@@ -231,6 +231,7 @@ private struct DashRing: View {
     let color: Color
     let text: String
     var size: CGFloat = 64
+    var slice: Double? = nil
     var body: some View {
         ZStack {
             Circle().stroke(color.opacity(0.18), lineWidth: size * 0.12)
@@ -239,6 +240,12 @@ private struct DashRing: View {
                 .stroke(color, style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.easeOut(duration: 0.5), value: value)
+            if let slice, slice > 0.005 {
+                Circle()
+                    .trim(from: 0, to: min(slice, value))
+                    .stroke(Palette.ai, style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
             Text(text)
                 .font(.system(size: max(11, size * 0.24), weight: .semibold, design: .rounded))
                 .monospacedDigit()
@@ -429,8 +436,9 @@ private struct OverviewPage: View {
                 }
                 Tile(page: .memory, select: select) {
                     RingRow(value: m.memory.usedFraction, color: Palette.ram, text: Fmt.pct(m.memory.usedFraction),
-                            line1: "\(Fmt.gib(m.memory.used)) of \(Fmt.gib(m.memory.total))",
-                            line2: "Pressure: \(pressureText(m.memory.pressureLevel))")
+                            line1: "\(Fmt.gib(m.memory.used)) of \(Fmt.gib(m.memory.total)) · Pressure: \(pressureText(m.memory.pressureLevel))",
+                            line2: "AI apps: \(Fmt.gib(m.memorySplit.ai)) (\(Fmt.pct(m.memorySplit.aiFraction)))",
+                            slice: m.memorySplit.aiFraction)
                     MiniChart(values: m.memHistory, color: Palette.ram, yMax: 1)
                 }
                 Tile(page: .battery, select: select) {
@@ -508,9 +516,10 @@ private struct RingRow: View {
     let text: String
     let line1: String
     let line2: String
+    var slice: Double? = nil
     var body: some View {
         HStack(spacing: 14) {
-            DashRing(value: value, color: color, text: text, size: 60)
+            DashRing(value: value, color: color, text: text, size: 60, slice: slice)
             VStack(alignment: .leading, spacing: 4) {
                 Text(line1).font(.callout).lineLimit(2)
                 if !line2.isEmpty { Text(line2).font(.callout).foregroundStyle(.secondary).lineLimit(2) }
@@ -641,17 +650,19 @@ private struct MemoryPage: View {
     var body: some View {
         let mem = m.memory
         let gb = 1_073_741_824.0
+        let split = m.memorySplit
         let parts = [
-            Part(name: "App", gb: mem.app / gb),
+            Part(name: "AI apps", gb: split.ai / gb),
+            Part(name: "Other apps", gb: split.otherApps / gb),
             Part(name: "Wired", gb: mem.wired / gb),
-            Part(name: "Compressed", gb: mem.compressed / gb),
+            Part(name: "Compressed", gb: split.compressed / gb),
             Part(name: "Cached", gb: mem.cached / gb),
             Part(name: "Free", gb: mem.free / gb),
         ]
         let avg = average(validSamples(m.memHistory, interval: m.refreshInterval))
 
         VStack(alignment: .leading, spacing: 16) {
-            PageHeader(title: "Memory", summary: "\(Fmt.gib(mem.used)) of \(Fmt.gib(mem.total)) in use.")
+            PageHeader(title: "Memory", summary: "\(Fmt.gib(mem.used)) of \(Fmt.gib(mem.total)) in use. AI apps are using \(Fmt.gib(split.ai)) (\(Fmt.pct(split.aiFraction)) of RAM).")
             Panel {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {
@@ -664,7 +675,7 @@ private struct MemoryPage: View {
                             .foregroundStyle(by: .value("Type", p.name))
                     }
                     .chartForegroundStyleScale(domain: parts.map(\.name),
-                                               range: [Palette.ram, Palette.ram.opacity(0.6), Color(red: 0.95, green: 0.45, blue: 0.5),
+                                               range: [Palette.ai, Palette.ram, Palette.ram.opacity(0.6), Color(red: 0.95, green: 0.45, blue: 0.5),
                                                        Color.gray.opacity(0.7), Color.primary.opacity(0.12)])
                     .chartXScale(domain: 0...(mem.total / gb))
                     .chartYAxis(.hidden)
@@ -706,7 +717,7 @@ private struct MemoryPage: View {
     }
 
     private func partColor(_ i: Int) -> Color {
-        [Palette.ram, Palette.ram.opacity(0.6), Color(red: 0.95, green: 0.45, blue: 0.5), Color.gray.opacity(0.7), Color.primary.opacity(0.12)][i]
+        [Palette.ai, Palette.ram, Palette.ram.opacity(0.6), Color(red: 0.95, green: 0.45, blue: 0.5), Color.gray.opacity(0.7), Color.primary.opacity(0.12)][i]
     }
 }
 

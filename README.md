@@ -15,7 +15,7 @@ A native macOS app for your Mac's vitals. It has a full window, a menu bar reado
 |---|---|
 | **CPU** | Total, user and system load, load averages, per-core bars split into E-cores and P-cores, history graph |
 | **GPU** | Utilization and history |
-| **Memory** | App, wired, compressed and cached breakdown, memory pressure, swap, history, and an **AI apps** section showing the RAM used by Claude, Claude Code, ChatGPT, Codex, Gemini, Ollama and LM Studio (all helper processes summed) |
+| **Memory** | **AI apps shown as their own slice of RAM** (pink, in every memory bar and ring), other apps, wired, compressed and cached breakdown, memory pressure, swap, history, and an **AI apps** section showing the RAM used by Claude, Claude Code, ChatGPT, Codex, Gemini, Ollama and LM Studio (all helper processes summed) |
 | **Battery** (AlDente-style) | Charge, state, time remaining, power flow (adapter → system ↔ battery, in watts), health, cycle count, temperature, voltage, amperage, design/max/full/current capacity in mAh, per-cell voltages, adapter wattage, voltage and current, serial |
 | **Network / Wi-Fi** | Download and upload speed graph, totals, SSID, RSSI, noise, SNR, Tx rate, channel, band, PHY mode, IP |
 | **Disk** | Used and free space, read and write throughput graph |
@@ -39,7 +39,7 @@ All of this is read locally from IOKit, Mach, sysctl, CoreWLAN and your own log 
 ./build.sh install    # copies to /Applications and launches
 ```
 
-The icon is generated from code in `Icon/make-icon.swift`: a 240° gauge in the app's three stat colors.
+The icon is generated from code in `Icon/make-icon.swift`: a monotone gauge, one white arc and a needle on graphite.
 
 Requires macOS 14+ and the Xcode Command Line Tools (`xcode-select --install`).
 

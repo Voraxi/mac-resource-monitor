@@ -9,6 +9,8 @@ enum Palette {
     static let ram = Color(red: 1.00, green: 0.66, blue: 0.20)
     static let net = Color(red: 0.25, green: 0.85, blue: 0.75)
     static let up = Color(red: 1.00, green: 0.42, blue: 0.55)
+    /// AI apps share of RAM. Deliberately not a shade of the RAM orange so it stands out.
+    static let ai = Color(red: 0.93, green: 0.33, blue: 0.80)
     static let disk = Color(red: 0.55, green: 0.75, blue: 0.95)
     static let diskWrite = Color(red: 0.42, green: 0.45, blue: 0.95)
     static let claude = Color(red: 0.85, green: 0.47, blue: 0.34)
@@ -78,6 +80,8 @@ struct Ring: View {
     var text: String
     var size: CGFloat = 56
     var symbol: String? = nil    // optional SF Symbol shown before the title (e.g. bolt for charging)
+    var slice: Double? = nil     // optional highlighted part of value (AI apps share of RAM)
+    var sliceColor: Color = Palette.ai
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -90,6 +94,13 @@ struct Ring: View {
                             style: StrokeStyle(lineWidth: size * 0.11, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.6), value: value)
+                if let slice, slice > 0.005 {
+                    Circle()
+                        .trim(from: 0, to: min(slice, value))
+                        .stroke(sliceColor, style: StrokeStyle(lineWidth: size * 0.11, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.6), value: slice)
+                }
                 Text(text)
                     .font(.system(size: max(11, size * 0.24), weight: .semibold, design: .rounded))
                     .monospacedDigit()

@@ -100,3 +100,22 @@ struct AIAppsMemoryView: View {
         }
     }
 }
+
+/// Main RAM split with AI apps carved out. Process footprints include compressed pages, so the
+/// AI total is taken proportionally out of app memory and compressed memory; totals stay consistent.
+struct MemorySplit {
+    var ai = 0.0, otherApps = 0.0, wired = 0.0, compressed = 0.0, cached = 0.0, free = 0.0, total = 0.0
+    var aiFraction: Double { total > 0 ? ai / total : 0 }
+}
+
+extension Monitor {
+    var aiMemoryTotal: Double { aiApps.reduce(0) { $0 + $1.bytes } }
+    var memorySplit: MemorySplit {
+        let mem = memory
+        let pool = max(0, mem.app) + mem.compressed
+        let ai = min(aiMemoryTotal, pool)
+        let fromApp = pool > 0 ? ai * max(0, mem.app) / pool : 0
+        return MemorySplit(ai: ai, otherApps: max(0, mem.app) - fromApp, wired: mem.wired,
+                           compressed: mem.compressed - (ai - fromApp), cached: mem.cached, free: mem.free, total: mem.total)
+    }
+}
