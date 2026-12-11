@@ -31,6 +31,24 @@ All of this is read locally from IOKit, Mach, sysctl, CoreWLAN and your own log 
 - **Menu bar:** a compact readout (pick which stats in ⚙︎ settings). Click it for the full panel with graphs.
 - **Widgets:** System, Memory & AI apps, Battery and AI usage, added through Edit Widgets (see below).
 
+## Exam countdown
+
+A live countdown (days, hours, minutes, seconds) to your next exam, shown in the menu bar panel, the app window (Exams page), a desktop widget, and as a short form in the menu bar ("33d 18h · MATH11121"; turn it off in Settings › Menu Bar). Below the countdown is every exam with the days left; once an exam starts the countdown moves on to the next one, and finished exams show **Done**. Colour: normal over 7 days, amber within 7 days, red within 24 hours, always with a text label too.
+
+**Edit the exam list:** click **Edit exams…** (panel, Exams page or Settings), or open
+`~/Library/Application Support/Resource Monitor/exams.json`. The app reloads it as soon as you save.
+
+```json
+[
+  {"code":"MATH11121","title":"Mathematical Foundations & Analysis","start":"2027-01-14T14:00:00+00:00","durationMin":180,"venue":"Armitage Centre (Main Hall) or Simon_3.44A"}
+]
+```
+
+`start` is ISO 8601 **with an offset** (`+00:00` in winter, `+01:00` during British Summer Time); times are shown in Europe/London.
+
+**Test the countdown maths:** `./run-tests.sh`. To try the app at a different moment, launch it with a fake clock:
+`RM_FAKE_NOW=2027-01-14T13:59:50+00:00 "/Applications/Resource Monitor.app/Contents/MacOS/ResourceMonitor"`
+
 ## Build & run
 
 **With Xcode (app + desktop/Notification Center widgets):** install Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen), sign in under Xcode › Settings › Accounts, and put your team ID in `project.yml`. Then:

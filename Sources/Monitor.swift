@@ -1,4 +1,8 @@
 import Foundation
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
+import AppKit
 import Darwin
 import Combine
 
@@ -23,6 +27,9 @@ final class Monitor: ObservableObject {
     @Published var codex = AIUsage()
     @Published var claudeLimits = LimitInfo(status: "Click Connect to load your Claude limits")
     @Published var aiApps: [AIAppMemory] = []
+    @Published var exams: [Exam] = []
+    @Published var examsError: String?
+    var examWatcher: DispatchSourceFileSystemObject?
     private var tickCount = 0
     private var limitsTimer: Timer?
 
@@ -121,6 +128,8 @@ final class Monitor: ObservableObject {
     }
 
     func start() {
+        loadExams()
+        watchExams()
         _ = cpuSampler.sample(); _ = netSampler.sample(); _ = diskSampler.sample()
         tick()
         reschedule()
@@ -207,6 +216,9 @@ final class Monitor: ObservableObject {
             parts.append("\(battery.isCharging ? "⚡" : "")\(battery.percent)%")
         }
         if d.bool(forKey: "mbPower"), battery.present { parts.append(String(format: "%.0fW", battery.systemLoad)) }
+        if d.bool(forKey: "mbExam"), let exam = ExamSchedule.next(exams, now: ExamClock.now) {
+            parts.append(ExamSchedule.shortLabel(exam, now: ExamClock.now))
+        }
         return parts.isEmpty ? "◉" : parts.joined(separator: "  ")
     }
 }
@@ -217,7 +229,43 @@ enum Defaults {
             "refreshInterval": 2.0,
             "showDockIcon": true,
             "claudeLimitsEnabled": false,
-            "mbCPU": true, "mbGPU": false, "mbRAM": true, "mbNet": false, "mbBattery": true, "mbPower": false,
+            "mbCPU": true, "mbGPU": false, "mbRAM": true, "mbNet": false, "mbBattery": true, "mbPower": false, "mbExam": true,
         ])
+    }
+}
+
+// MARK: - Exams
+
+extension Monitor {
+    /// Re-reads exams.json (seeding it on first run) and refreshes the widgets.
+    func loadExams() {
+        let r = ExamStore.load()
+        exams = r.exams
+        examsError = r.error
+        if WidgetSnapshot.groupID != nil {
+            makeSnapshot().save()
+            #if canImport(WidgetKit)
+            WidgetCenter.shared.reloadTimelines(ofKind: "Exams")
+            #endif
+        }
+    }
+
+    /// Reloads when exams.json changes. Watches the folder, because most editors save by
+    /// writing a new file and renaming it over the old one.
+    func watchExams() {
+        let dir = ExamStore.fileURL.deletingLastPathComponent()
+        let fd = open(dir.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename], queue: .main)
+        src.setEventHandler { [weak self] in self?.loadExams() }
+        src.setCancelHandler { close(fd) }
+        src.resume()
+        examWatcher = src
+    }
+
+    /// Opens exams.json in the user's default editor for JSON.
+    func editExams() {
+        _ = ExamStore.load()   // make sure it exists
+        NSWorkspace.shared.open(ExamStore.fileURL)
     }
 }

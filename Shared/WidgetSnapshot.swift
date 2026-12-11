@@ -67,6 +67,7 @@ struct WidgetSnapshot: Codable {
     var diskTotal: Double
     var claudeInfo: AIDetail?        // optional so older snapshots still decode
     var chatgptInfo: AIDetail?
+    var exams: [Exam]?              // from exams.json; optional so older snapshots still decode
 
     var memFraction: Double { memTotal > 0 ? memUsed / memTotal : 0 }
     var aiFraction: Double { memTotal > 0 ? aiMemory / memTotal : 0 }
@@ -133,5 +134,6 @@ struct WidgetSnapshot: Codable {
         chatgptInfo: AIDetail(model: "GPT-6.1 Sol", effort: "Medium", speed: nil, source: "Codex", mode: "Ask when needed",
                               activeSessions: 0, todayTokens: 225_000, todayOutput: 18_000, weekTokens: 1_900_000,
                               daily: [2e5, 4e5, 1e5, 6e5, 2e5, 1.7e5, 2.25e5], sessionTokens: 0, sessionEnds: nil,
-                              lastActivity: Date().addingTimeInterval(-16 * 3600), plan: "plus"))
+                              lastActivity: Date().addingTimeInterval(-16 * 3600), plan: "plus"),
+        exams: try? ExamStore.decode(Data(ExamStore.seed.utf8)))
 }

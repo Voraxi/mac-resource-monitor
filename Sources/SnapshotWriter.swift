@@ -33,7 +33,8 @@ extension Monitor {
                                        adapterIn: b.systemPowerIn) : nil,
             claude: limits(claudeLimits), chatgpt: limits(chatgptLimits),
             diskFree: disk.free, diskTotal: disk.total,
-            claudeInfo: detail(claude), chatgptInfo: detail(codex))
+            claudeInfo: detail(claude), chatgptInfo: detail(codex),
+            exams: exams)
     }
 
     func startWidgetSnapshots() {

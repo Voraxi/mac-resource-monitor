@@ -25,16 +25,17 @@ struct PanelView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: Metrics.cardSpacing) {
                     ringRow.appearIn(0)
-                    CPUCard().appearIn(1)
-                    MemoryCard().appearIn(2)
-                    BatteryCard().appearIn(3)
-                    NetworkCard().appearIn(4)
-                    DiskCard().appearIn(5)
+                    ExamCard().appearIn(1)
+                    CPUCard().appearIn(2)
+                    MemoryCard().appearIn(3)
+                    BatteryCard().appearIn(4)
+                    NetworkCard().appearIn(5)
+                    DiskCard().appearIn(6)
                     Card(title: "AI usage left", icon: "gauge.with.dots.needle.50percent", tint: Palette.claude) {
                         AILimitsView()
                     }
-                    .appearIn(6)
-                    AIUsageSection().appearIn(7)
+                    .appearIn(7)
+                    AIUsageSection().appearIn(8)
                 }
                 .padding(12)
             }

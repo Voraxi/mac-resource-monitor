@@ -73,6 +73,7 @@ private struct MenuBarSettings: View {
     @AppStorage("mbNet") private var mbNet = false
     @AppStorage("mbBattery") private var mbBattery = true
     @AppStorage("mbPower") private var mbPower = false
+    @AppStorage("mbExam") private var mbExam = true
 
     var body: some View {
         Form {
@@ -83,10 +84,19 @@ private struct MenuBarSettings: View {
                 Toggle("Network speed", isOn: $mbNet)
                 Toggle("Battery charge", isOn: $mbBattery)
                 Toggle("System power (watts)", isOn: $mbPower)
+                Toggle("Next exam countdown", isOn: $mbExam)
+            }
+            Section {
+                LabeledContent("Exam list") {
+                    Button("Edit exams…") { m.editExams() }
+                }
+            } footer: {
+                Text("Exams are stored in exams.json. Times are ISO 8601 with an offset and are shown in UK time. Saved changes are picked up automatically.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
             Section("Preview") {
                 // Reading the toggles here keeps the preview in sync with each change.
-                let _ = (mbCPU, mbGPU, mbRAM, mbNet, mbBattery, mbPower)
+                let _ = (mbCPU, mbGPU, mbRAM, mbNet, mbBattery, mbPower, mbExam)
                 Text(m.menuBarText)
                     .font(.system(.body, design: .default).monospacedDigit())
                     .padding(.vertical, 4)
@@ -94,7 +104,7 @@ private struct MenuBarSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(height: 380)
+        .frame(height: 480)
     }
 }
 

@@ -5,7 +5,7 @@ import Darwin
 // MARK: - Navigation
 
 enum DashPage: String, CaseIterable, Identifiable, Hashable {
-    case overview, processor, memory, battery, network, storage, claude, chatgpt
+    case overview, processor, memory, battery, network, storage, claude, chatgpt, exams
     var id: String { rawValue }
 
     var title: String {
@@ -18,6 +18,7 @@ enum DashPage: String, CaseIterable, Identifiable, Hashable {
         case .storage: return "Storage"
         case .claude: return "Claude"
         case .chatgpt: return "ChatGPT"
+        case .exams: return "Exams"
         }
     }
 
@@ -31,6 +32,7 @@ enum DashPage: String, CaseIterable, Identifiable, Hashable {
         case .storage: return "internaldrive"
         case .claude: return "sparkle"
         case .chatgpt: return "bubble.left.and.text.bubble.right"
+        case .exams: return "graduationcap"
         }
     }
 
@@ -44,6 +46,7 @@ enum DashPage: String, CaseIterable, Identifiable, Hashable {
         case .storage: return Palette.disk
         case .claude: return Palette.claude
         case .chatgpt: return Palette.chatgpt
+        case .exams: return .indigo
         }
     }
 
@@ -70,6 +73,9 @@ struct DashboardView: View {
                 }
                 Section("AI Usage") {
                     ForEach(DashPage.ai) { SidebarRow(page: $0).tag($0) }
+                }
+                Section("Study") {
+                    SidebarRow(page: .exams).tag(DashPage.exams)
                 }
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
@@ -148,6 +154,7 @@ private struct DetailPage: View {
         case .storage: StoragePage()
         case .claude: AIPage(kind: .claude)
         case .chatgpt: AIPage(kind: .chatgpt)
+        case .exams: ExamsPage()
         }
     }
 }

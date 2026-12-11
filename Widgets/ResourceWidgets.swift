@@ -36,6 +36,7 @@ struct ResourceWidgets: WidgetBundle {
         MemoryWidget()
         BatteryWidget()
         AIUsageWidget()
+        ExamWidget()
     }
 }
 
