@@ -230,8 +230,8 @@ final class Monitor: ObservableObject {
         push(&batteryHistory, Double(battery.percent))
         push(&diskReadHistory, disk.read)
         push(&diskWriteHistory, disk.write)
-        let label = menuBarText
-        if MenuBarModel.shared.text != label { MenuBarModel.shared.text = label }
+        let items = menuBarItems
+        if MenuBarModel.shared.items != items { MenuBarModel.shared.items = items }
     }
 
     var thermalText: String {
@@ -244,22 +244,27 @@ final class Monitor: ObservableObject {
         }
     }
 
-    /// Text shown in the menu bar, driven by the mb* toggles.
-    var menuBarText: String {
+    /// Compact readout shown in the menu bar (symbol + value), driven by the mb* toggles.
+    var menuBarItems: [MenuBarItem] {
         let d = UserDefaults.standard
-        var parts: [String] = []
-        if d.bool(forKey: "mbCPU") { parts.append("CPU \(Fmt.pct(cpu.total))") }
-        if d.bool(forKey: "mbGPU") { parts.append("GPU \(Fmt.pct(gpu))") }
-        if d.bool(forKey: "mbRAM") { parts.append("RAM \(Fmt.pct(memory.usedFraction))") }
-        if d.bool(forKey: "mbNet") { parts.append("↓\(Fmt.shortRate(net.down)) ↑\(Fmt.shortRate(net.up))") }
+        var items: [MenuBarItem] = []
+        if d.bool(forKey: "mbCPU") { items.append(.init(symbol: "cpu", value: Fmt.pct(cpu.total), name: "CPU")) }
+        if d.bool(forKey: "mbGPU") { items.append(.init(symbol: "square.stack.3d.up", value: Fmt.pct(gpu), name: "GPU")) }
+        if d.bool(forKey: "mbRAM") { items.append(.init(symbol: "memorychip", value: Fmt.pct(memory.usedFraction), name: "Memory")) }
+        if d.bool(forKey: "mbNet") {
+            items.append(.init(symbol: nil, value: "↓\(Fmt.shortRate(net.down)) ↑\(Fmt.shortRate(net.up))", name: "Network"))
+        }
         if d.bool(forKey: "mbBattery"), battery.present {
-            parts.append("\(battery.isCharging ? "⚡" : "")\(battery.percent)%")
+            items.append(.init(symbol: battery.isCharging ? "bolt.fill" : "battery.75percent", value: "\(battery.percent)%", name: "Battery"))
         }
-        if d.bool(forKey: "mbPower"), battery.present { parts.append(String(format: "%.0fW", battery.systemLoad)) }
+        if d.bool(forKey: "mbPower"), battery.present {
+            items.append(.init(symbol: "powerplug", value: String(format: "%.0fW", battery.systemLoad), name: "Power"))
+        }
         if d.bool(forKey: "mbExam"), let exam = ExamSchedule.next(exams, now: ExamClock.now) {
-            parts.append(ExamSchedule.shortLabel(exam, now: ExamClock.now))
+            items.append(.init(symbol: "graduationcap", value: ExamSchedule.shortLabel(exam, now: ExamClock.now),
+                               name: "Next exam, \(exam.code)"))
         }
-        return parts.isEmpty ? "◉" : parts.joined(separator: "  ")
+        return items
     }
 }
 

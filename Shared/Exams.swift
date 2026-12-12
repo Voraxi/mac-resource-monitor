@@ -50,11 +50,12 @@ enum ExamSchedule {
         return .normal
     }
 
-    /// Short form for the menu bar: "33d 18h · MATH11121", or "5h 12m · …" under a day.
+    /// Short form for the menu bar (shown after a graduation-cap symbol).
     static func shortLabel(_ exam: Exam, now: Date) -> String {
         let p = parts(until: exam.start, now: now)
-        let time = p.days > 0 ? "\(p.days)d \(p.hours)h" : "\(p.hours)h \(p.minutes)m"
-        return "\(time) · \(exam.code)"
+        // Compact for the menu bar: "32d", then "5h 12m" on the last day, then "42m".
+        if p.days > 0 { return "\(p.days)d" }
+        return p.hours > 0 ? "\(p.hours)h \(p.minutes)m" : "\(p.minutes)m"
     }
 
     /// "Thu 14 Jan, 14:00" in Europe/London.

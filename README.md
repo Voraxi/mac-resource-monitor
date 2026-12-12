@@ -47,7 +47,7 @@ All of this is read locally from IOKit, Mach, sysctl, CoreWLAN and your own log 
 
 ## Exam countdown
 
-A live countdown (days, hours, minutes, seconds) to your next exam, shown in the menu bar panel, the app window (Exams page), a desktop widget, and as a short form in the menu bar ("33d 18h · MATH11121"; turn it off in Settings › Menu Bar). Below the countdown is every exam with the days left; once an exam starts the countdown moves on to the next one, and finished exams show **Done**. Colour: normal over 7 days, amber within 7 days, red within 24 hours, always with a text label too.
+A live countdown (days, hours, minutes, seconds) to your next exam, shown in the menu bar panel, the app window (Exams page), a desktop widget, and as a short form in the menu bar (a graduation cap and the days left, e.g. "33d"; hours and minutes on the last day; turn it off in Settings › Menu Bar). Below the countdown is every exam with the days left; once an exam starts the countdown moves on to the next one, and finished exams show **Done**. Colour: normal over 7 days, amber within 7 days, red within 24 hours, always with a text label too.
 
 **Edit the exam list:** click **Edit exams…** (panel, Exams page or Settings), or open
 `~/Library/Application Support/Resource Monitor/exams.json`. The app reloads it as soon as you save.

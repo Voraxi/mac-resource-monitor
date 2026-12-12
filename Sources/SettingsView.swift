@@ -97,8 +97,8 @@ private struct MenuBarSettings: View {
             Section("Preview") {
                 // Reading the toggles here keeps the preview in sync with each change.
                 let _ = (mbCPU, mbGPU, mbRAM, mbNet, mbBattery, mbPower, mbExam)
-                Text(m.menuBarText)
-                    .font(.system(.body, design: .default).monospacedDigit())
+                MenuBarReadout(items: m.menuBarItems)
+                    .font(.system(.body, design: .default))
                     .padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .center)
             }

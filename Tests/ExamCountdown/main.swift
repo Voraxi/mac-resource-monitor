@@ -15,7 +15,9 @@ var now = at("2026-12-11T20:00:00+00:00")
 check(ExamSchedule.next(exams, now: now)?.code == "MATH11121", "next exam on 11 Dec is MATH11121")
 let p = ExamSchedule.parts(until: exams[0].start, now: now)
 check(p == .init(days: 33, hours: 18, minutes: 0, seconds: 0), "33d 18h 0m 0s on 11 Dec 20:00 (got \(p))")
-check(ExamSchedule.shortLabel(exams[0], now: now) == "33d 18h · MATH11121", "menu bar short label")
+check(ExamSchedule.shortLabel(exams[0], now: now) == "33d", "menu bar short label")
+check(ExamSchedule.shortLabel(exams[0], now: exams[0].start.addingTimeInterval(-(5 * 3600 + 12 * 60))) == "5h 12m", "short label on the last day")
+check(ExamSchedule.shortLabel(exams[0], now: exams[0].start.addingTimeInterval(-42 * 60)) == "42m", "short label in the last hour")
 check(ExamSchedule.urgency(until: exams[0].start, now: now) == .normal, "normal colour when > 7 days")
 
 // Colour thresholds.
