@@ -1246,7 +1246,7 @@ private struct AIPage: View {
             if !u.topModels.isEmpty {
                 Panel {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Models today").font(.headline)
+                        Text(kind == .chatgpt ? "Codex models today" : "Models today").font(.headline)
                         let total = max(u.topModels.map(\.1).reduce(0, +), 1)
                         ForEach(Array(u.topModels.enumerated()), id: \.offset) { _, mdl in
                             HStack(spacing: 12) {

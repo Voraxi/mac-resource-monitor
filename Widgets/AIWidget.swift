@@ -73,7 +73,11 @@ private struct ServiceData {
         ServiceData(name: "ChatGPT", color: Palette.chatgpt, info: s.chatgptInfo, limits: s.chatgpt)
     }
 
-    var model: String { info?.model ?? "—" }
+    /// ChatGPT's model comes from Codex's logs, not ChatGPT chats, so say so.
+    var model: String {
+        guard let m = info?.model else { return "—" }
+        return name == "ChatGPT" ? "Codex · \(m)" : m
+    }
     /// "High effort · Fast" style line.
     var settingsLine: String {
         var parts: [String] = []

@@ -68,7 +68,7 @@ struct AIUsageSection: View {
             Card(title: "ChatGPT · Codex", icon: "bubble.left.and.text.bubble.right", tint: Palette.chatgpt,
                  trailing: m.codex.plan?.capitalized) {
                 if m.codex.available {
-                    UsageBody(u: m.codex, color: Palette.chatgpt) {
+                    UsageBody(u: m.codex, color: Palette.chatgpt, modelsLabel: "Codex models today") {
                         EmptyView()
                     }
                 } else {
@@ -118,6 +118,7 @@ struct AIUsageSection: View {
 private struct UsageBody<Extra: View>: View {
     var u: AIUsage
     var color: Color
+    var modelsLabel = "Models today"
     @ViewBuilder var extra: Extra
 
     var body: some View {
@@ -163,7 +164,7 @@ private struct UsageBody<Extra: View>: View {
 
             if !u.topModels.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Models today").font(.rmLabel).secondaryText()
+                    Text(modelsLabel).font(.rmLabel).secondaryText()
                     let top = max(u.topModels.first?.1 ?? 1, 1)
                     ForEach(Array(u.topModels.enumerated()), id: \.offset) { _, item in
                         HStack(spacing: 8) {
