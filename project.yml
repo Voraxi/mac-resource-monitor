@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.1"
-    CURRENT_PROJECT_VERSION: "2"
+    CURRENT_PROJECT_VERSION: "3"
     DEVELOPMENT_TEAM: 5SJU82HF68  # your Personal Team (not secret; it is embedded in every signed build)
     CODE_SIGN_STYLE: Automatic
     ENABLE_HARDENED_RUNTIME: NO
@@ -24,6 +24,8 @@ targets:
     info:
       path: Config/App-Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleName: Resource Monitor
         CFBundleDisplayName: Resource Monitor
         CFBundleIconFile: AppIcon
@@ -59,6 +61,8 @@ targets:
     info:
       path: Config/Widgets-Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Resource Monitor Widgets
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
