@@ -1210,15 +1210,22 @@ private struct AIPage: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Today by hour").font(.headline)
                         Text("Busiest hour: \(busiest(hours))").font(.callout).foregroundStyle(.secondary)
+                        if hours.allSatisfy({ $0.tokens == 0 }) {
+                            Text("No activity yet today.")
+                                .font(.callout).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 180)
+                        } else {
                         Chart(hours) { h in
-                            BarMark(x: .value("Hour", String(h.id)), y: .value("Tokens", h.tokens), width: .ratio(0.7))
+                            BarMark(x: .value("Hour", h.id), y: .value("Tokens", h.tokens), width: .fixed(9))
                                 .foregroundStyle(color.opacity(h.id == nowHour ? 1 : 0.55))
                                 .cornerRadius(2)
                         }
+                        .chartXScale(domain: -0.5...23.5)
                         .chartXAxis {
-                            AxisMarks(values: ["6", "12", "18"]) { v in
+                            AxisMarks(values: [0, 6, 12, 18]) { v in
+                                AxisTick()
                                 AxisValueLabel {
-                                    if let s = v.as(String.self), let h = Int(s) { Text(hourLabel(h)).font(.subheadline) }
+                                    if let h = v.as(Int.self) { Text(hourLabel(h)).font(.subheadline) }
                                 }
                             }
                         }
@@ -1230,6 +1237,7 @@ private struct AIPage: View {
                         }
                         .frame(height: 180)
                         .accessibilityLabel("Tokens by hour today")
+                        }
                     }
                 }
             }
