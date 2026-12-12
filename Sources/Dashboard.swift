@@ -1178,7 +1178,7 @@ private struct AIPage: View {
             } else {
                 LimitsLeftPanel(name: "Plan usage left", color: color, info: m.chatgptLimits, large: true,
                                 plan: u.plan,
-                                note: "From Codex’s logs. These numbers update whenever Codex runs.",
+                                note: "From OpenAI via Codex, for your ChatGPT plan. Checked every 5 minutes.",
                                 refresh: { m.refreshAIUsageNow() }, refreshing: m.aiRefreshing)
             }
             MetricRow(items: [
@@ -1261,7 +1261,7 @@ private struct AIPage: View {
             }
             Text(kind == .claude
                  ? "Token counts are read from Claude Code’s local logs. Plan usage left comes from Anthropic once you connect in Settings › AI."
-                 : "Read from Codex’s local logs. Plan limits update whenever Codex runs; token counts don’t include ChatGPT in the browser or app.")
+                 : "Token counts are read from Codex’s local logs and don’t include ChatGPT in the browser or app.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -102,8 +102,11 @@ enum ClaudeLimitsClient {
 }
 
 extension Monitor {
-    /// ChatGPT plan limits as last reported in Codex logs.
+    /// ChatGPT plan limits: live from Codex's app server, or from Codex's logs when those are newer.
     var chatgptLimits: LimitInfo {
+        if let live = codexLive, live.fetchedAt >= (codex.rateLimitsAsOf ?? .distantPast) {
+            return LimitInfo(fiveHour: live.fiveHour, weekly: live.weekly, asOf: live.fetchedAt)
+        }
         var l = LimitInfo(fiveHour: codex.primary, weekly: codex.secondary, asOf: codex.rateLimitsAsOf)
         if !l.hasData { l.status = codex.available ? "Run Codex once to report limits" : "No Codex logs found" }
         return l

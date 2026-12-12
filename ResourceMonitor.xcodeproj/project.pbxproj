@@ -19,6 +19,7 @@
 		3968900B49DD40BD950862F3 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2E0CAA14BDBF0D62EE2938D /* Palette.swift */; };
 		4F18482BC608E6202F9AEB47 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB4F210BF3E1203289AF1D8 /* App.swift */; };
 		5A81120520E64B38B1F82A92 /* AIUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F308147184E6E94B5E3319F /* AIUsage.swift */; };
+		5DFE3F14422D473B6B32D541 /* CodexCLIUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46437F116A6D56FA574FC271 /* CodexCLIUsage.swift */; };
 		63D37B9D6AF4B6C20A82A8F9 /* AIAppsMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F075B90EBBAB9F0826EBA759 /* AIAppsMemory.swift */; };
 		64C6FB988569C1DE8C5D61D2 /* Stats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 703845C208514D8039422892 /* Stats.swift */; };
 		677A3A828C08BAF8F3F54B1F /* ExamViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18F9CF7D60DFE7821E6B5F0 /* ExamViews.swift */; };
@@ -70,6 +71,7 @@
 		2BB2AE3645030D2C3DD293F5 /* AIUsageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIUsageViews.swift; sourceTree = "<group>"; };
 		3ABC2B66AFC10DAD845DC540 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		3CA1B9E444E5E5A3FA5EE885 /* ClaudeCLIUsage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCLIUsage.swift; sourceTree = "<group>"; };
+		46437F116A6D56FA574FC271 /* CodexCLIUsage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexCLIUsage.swift; sourceTree = "<group>"; };
 		490B92E86C46D280DD8382E1 /* Fmt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fmt.swift; sourceTree = "<group>"; };
 		53DEF644F411C88DA1565DDC /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		64467C845ABAC4F938D3C264 /* ResourceWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceWidgets.swift; sourceTree = "<group>"; };
@@ -139,6 +141,7 @@
 				2BB2AE3645030D2C3DD293F5 /* AIUsageViews.swift */,
 				ADB4F210BF3E1203289AF1D8 /* App.swift */,
 				3CA1B9E444E5E5A3FA5EE885 /* ClaudeCLIUsage.swift */,
+				46437F116A6D56FA574FC271 /* CodexCLIUsage.swift */,
 				712CAB50BF20A8B425B5649A /* Components.swift */,
 				3ABC2B66AFC10DAD845DC540 /* Dashboard.swift */,
 				F18F9CF7D60DFE7821E6B5F0 /* ExamViews.swift */,
@@ -279,6 +282,7 @@
 				ABCD162BB105ECF9BFDB9243 /* AIUsageViews.swift in Sources */,
 				4F18482BC608E6202F9AEB47 /* App.swift in Sources */,
 				BC49430BCAF1E0EB2E41A70D /* ClaudeCLIUsage.swift in Sources */,
+				5DFE3F14422D473B6B32D541 /* CodexCLIUsage.swift in Sources */,
 				FE9B4A546BFCFFADCA941F79 /* Components.swift in Sources */,
 				8612ACD3111A94639E9AA784 /* Dashboard.swift in Sources */,
 				677A3A828C08BAF8F3F54B1F /* ExamViews.swift in Sources */,

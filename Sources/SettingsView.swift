@@ -154,7 +154,7 @@ private struct AISettings: View {
             } header: {
                 Text("ChatGPT")
             } footer: {
-                Text("ChatGPT limits come from the logs Codex writes, so they update whenever Codex runs.")
+                Text("ChatGPT limits are checked through Codex (bundled with the ChatGPT app) every 5 minutes, or when you click ↻.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

@@ -43,6 +43,21 @@ final class Monitor: ObservableObject {
     }
     private var limitsWaiters: [() -> Void] = []
 
+    /// Live ChatGPT/Codex limits from Codex's app server (see CodexCLIUsage).
+    @Published private(set) var codexLive: CodexCLIUsage.Report?
+    private var codexInFlight = false
+
+    func refreshCodexLimits(done: (() -> Void)? = nil) {
+        guard !codexInFlight, CodexCLIUsage.cliPath != nil else { done?(); return }
+        codexInFlight = true
+        CodexCLIUsage.fetch { [weak self] result in
+            guard let self else { return }
+            self.codexInFlight = false
+            if case .success(let r) = result, r.fiveHour != nil || r.weekly != nil { self.codexLive = r }
+            done?()
+        }
+    }
+
     /// True while a refresh the user asked for (the ↻ button) is running.
     @Published private(set) var aiRefreshing = false
 
@@ -55,6 +70,7 @@ final class Monitor: ObservableObject {
         group.enter(); refreshAI { group.leave() }
         refreshClaudeLimits()
         if limitsInFlight { group.enter(); limitsWaiters.append { group.leave() } }
+        group.enter(); refreshCodexLimits { group.leave() }
         // Keep the spinner up briefly so a fast refresh still reads as "done".
         group.enter(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { group.leave() }
         group.notify(queue: .main) { [weak self] in self?.aiRefreshing = false }
@@ -158,7 +174,11 @@ final class Monitor: ObservableObject {
         aiTimer?.tolerance = 10   // let macOS coalesce wake-ups (energy)
         refreshClaudeLimits()
         // Limits change slowly; poll gently to stay well clear of any API rate limiting.
-        limitsTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in self?.refreshClaudeLimits() }
+        refreshCodexLimits()
+        limitsTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            self?.refreshClaudeLimits()
+            self?.refreshCodexLimits()
+        }
         limitsTimer?.tolerance = 30
     }
 
