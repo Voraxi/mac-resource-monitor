@@ -8,6 +8,20 @@ A native macOS app for your Mac's vitals. It has a full window, a menu bar reado
   <img src="docs/panel.png" width="300" alt="Menu bar panel">
 </p>
 
+## Install
+
+With [Homebrew](https://brew.sh):
+
+```bash
+brew tap voraxi/tap
+brew trust voraxi/tap
+brew install --cask resource-monitor
+```
+
+Or download **Resource-Monitor-macOS.zip** from the [latest release](https://github.com/Voraxi/mac-resource-monitor/releases/latest), unzip it and drag the app into Applications.
+
+The app isn't notarized by Apple, so if macOS blocks it the first time, right-click it › **Open**, or run `xattr -dr com.apple.quarantine "/Applications/Resource Monitor.app"`. Requires macOS 14+ on Apple silicon. Prebuilt copies are signed with the author's development certificate, so widgets may only load if you build it yourself (below).
+
 ## What it shows
 
 | Area | Details |
@@ -57,7 +71,7 @@ A live countdown (days, hours, minutes, seconds) to your next exam, shown in the
 ./build-xcode.sh install
 ```
 
-It adds four widgets you can pick under **Edit Widgets**: System, Memory & AI apps, Battery and **AI usage**. The AI usage widget shows the model, effort, speed, where it's running, tokens and 5-hour / 7-day limits left. Right-click it › Edit to show Claude only, ChatGPT only, or both. They refresh about every 5 minutes, which is as often as macOS allows; the app has to be running to feed them.
+It adds five widgets you can pick under **Edit Widgets**: System, Memory & AI apps, Battery, **AI usage** and **Exam countdown**. The AI usage widget shows the model, effort, speed, where it's running, tokens and 5-hour / 7-day limits left. Right-click it › Edit to show Claude only, ChatGPT only, or both. They refresh about every 5 minutes, which is as often as macOS allows; the app has to be running to feed them.
 
 **Without Xcode (app only, no gallery widgets):**
 
@@ -75,5 +89,11 @@ Requires macOS 14+ and the Xcode Command Line Tools (`xcode-select --install`).
 - **Wi-Fi name:** macOS hides the SSID from apps that don't have Location access. Everything else about Wi-Fi works without it.
 - **Claude limits:** read from the Claude Code CLI's own `/usage` command (local, no tokens, no Keychain prompts). Needs the CLI installed and signed in.
 - **Claude limits fallback (opt-in):** these need a Claude Code **CLI** sign-in. If you only use Claude Code inside the Claude desktop app, install the CLI, run `claude` once and sign in. click **Connect…** (or turn it on in Settings › AI). The app then reads Claude Code's sign-in from your Keychain, and macOS asks you to allow that. It fetches your 5-hour and 7-day usage from Anthropic, the same data Claude Code's `/usage` shows. The sign-in is never refreshed, changed or sent anywhere else. If it has expired, open Claude Code once.
-- **ChatGPT limits** come from Codex's local logs, so they update whenever Codex runs.
+- **ChatGPT limits** are checked every 5 minutes (or with ↻) through Codex's own app server, `account/rateLimits/read`, using the Codex copy bundled in the ChatGPT app. It's read-only, calls no model, and uses Codex's own sign-in. Without the ChatGPT app or the Codex CLI, they come from Codex's logs and update whenever Codex runs.
 - **Widgets need the Xcode build:** they're a WidgetKit extension, so the command-line build (`build.sh`) makes the app without them.
+
+## Releasing
+
+1. Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION`) in `project.yml`, run `./build-xcode.sh`, then zip the app: `ditto -c -k --sequesterRsrc --keepParent "build/dd/Build/Products/Release/Resource Monitor.app" Resource-Monitor-macOS.zip`.
+2. `gh release create vX.Y Resource-Monitor-macOS.zip --title "Resource Monitor X.Y" --notes-file notes.md`
+3. In [Voraxi/homebrew-tap](https://github.com/Voraxi/homebrew-tap), set `version` and `sha256` (`shasum -a 256 Resource-Monitor-macOS.zip`) in `Casks/resource-monitor.rb` and push.
