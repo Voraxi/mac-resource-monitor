@@ -1172,12 +1172,14 @@ private struct AIPage: View {
                 LimitsLeftPanel(name: "Plan usage left", color: color, info: m.claudeLimits, large: true,
                                 connect: m.claudeNeedsClick && !m.claudeLimitsEnabled ? { m.connectClaudeLimits() } : nil,
                                 retry: { m.connectClaudeLimits() },
-                                note: "From Anthropic, for your Claude plan (shared by Claude Code and claude.ai).")
+                                note: "From Anthropic, for your Claude plan (shared by Claude Code and claude.ai).",
+                                refresh: { m.refreshAIUsageNow() }, refreshing: m.aiRefreshing)
                 ClaudeSession(u: u, color: color)
             } else {
                 LimitsLeftPanel(name: "Plan usage left", color: color, info: m.chatgptLimits, large: true,
                                 plan: u.plan,
-                                note: "From Codex’s logs. These numbers update whenever Codex runs.")
+                                note: "From Codex’s logs. These numbers update whenever Codex runs.",
+                                refresh: { m.refreshAIUsageNow() }, refreshing: m.aiRefreshing)
             }
             MetricRow(items: [
                 ("Tokens today", Fmt.tokens(u.today)),
@@ -1380,6 +1382,8 @@ private struct LimitsLeftPanel: View {
     var retry: (() -> Void)? = nil
     var note: String? = nil
     var details: (() -> Void)? = nil
+    var refresh: (() -> Void)? = nil
+    var refreshing = false
 
     var body: some View {
         Panel(padding: large ? 20 : 16) {
@@ -1396,6 +1400,10 @@ private struct LimitsLeftPanel: View {
                     if let a = info.asOf {
                         Text("Updated \(RelativeDateTimeFormatter().localizedString(for: a, relativeTo: Date()))")
                             .font(.callout).foregroundStyle(.secondary)
+                    }
+                    if let refresh {
+                        RefreshButton(busy: refreshing, action: refresh, size: large ? 14 : 12)
+                            .keyboardShortcut(large ? KeyboardShortcut("r", modifiers: .command) : nil)
                     }
                     if let details {
                         Button(action: details) {
@@ -1453,13 +1461,15 @@ private struct AIUsageLeftOverview: View {
         let needsConnect = m.claudeNeedsClick && !m.claudeLimitsEnabled
         let key = [c, g].map { l in
             "\(l.fiveHour?.usedPercent ?? -1)|\(l.weekly?.usedPercent ?? -1)|\(l.status ?? "")|\(l.asOf.map { Int($0.timeIntervalSince1970 / 60) } ?? 0)"
-        }.joined(separator: "/") + "|\(needsConnect)|\(m.codex.plan ?? "")|\(Int(Date().timeIntervalSince1970 / 60))"
+        }.joined(separator: "/") + "|\(needsConnect)|\(m.aiRefreshing)|\(m.codex.plan ?? "")|\(Int(Date().timeIntervalSince1970 / 60))"
         Stable(key: key) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
                 OverviewLimit(page: .claude, select: select, info: c,
                               connect: needsConnect ? { m.connectClaudeLimits() } : nil,
-                              retry: { m.connectClaudeLimits() })
-                OverviewLimit(page: .chatgpt, select: select, info: g, plan: m.codex.plan)
+                              retry: { m.connectClaudeLimits() },
+                              refresh: { m.refreshAIUsageNow() }, refreshing: m.aiRefreshing)
+                OverviewLimit(page: .chatgpt, select: select, info: g, plan: m.codex.plan,
+                              refresh: { m.refreshAIUsageNow() }, refreshing: m.aiRefreshing)
             }
         }
         .equatable()
@@ -1473,9 +1483,12 @@ private struct OverviewLimit: View {
     var plan: String? = nil
     var connect: (() -> Void)? = nil
     var retry: (() -> Void)? = nil
+    var refresh: (() -> Void)? = nil
+    var refreshing = false
 
     var body: some View {
         LimitsLeftPanel(name: "\(page.title) usage left", color: page.tint, info: info, plan: plan,
-                        connect: connect, retry: retry, details: { select(page) })
+                        connect: connect, retry: retry, details: { select(page) },
+                        refresh: refresh, refreshing: refreshing)
     }
 }

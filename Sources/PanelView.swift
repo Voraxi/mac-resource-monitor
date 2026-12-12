@@ -31,7 +31,8 @@ struct PanelView: View {
                     BatteryCard().appearIn(4)
                     NetworkCard().appearIn(5)
                     DiskCard().appearIn(6)
-                    Card(title: "AI usage left", icon: "gauge.with.dots.needle.50percent", tint: Palette.claude) {
+                    Card(title: "AI usage left", icon: "gauge.with.dots.needle.50percent", tint: Palette.claude,
+                         accessory: AnyView(RefreshButton(busy: m.aiRefreshing, action: { m.refreshAIUsageNow() }))) {
                         AILimitsView()
                     }
                     .appearIn(7)

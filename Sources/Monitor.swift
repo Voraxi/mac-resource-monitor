@@ -38,7 +38,27 @@ final class Monitor: ObservableObject {
     /// Token kept in memory only (never written anywhere). Read from the Keychain at most once per
     /// launch silently, or when the user clicks Connect / Try Again.
     private var claudeToken: String?
-    private var limitsInFlight = false
+    private var limitsInFlight = false {
+        didSet { if !limitsInFlight { let w = limitsWaiters; limitsWaiters = []; w.forEach { $0() } } }
+    }
+    private var limitsWaiters: [() -> Void] = []
+
+    /// True while a refresh the user asked for (the ↻ button) is running.
+    @Published private(set) var aiRefreshing = false
+
+    /// Refresh button: re-read the Claude and Codex logs and re-check Claude's plan limits now.
+    /// Never prompts (the Keychain fallback stays silent); Connect / Try Again remain the only prompting paths.
+    func refreshAIUsageNow() {
+        guard !aiRefreshing else { return }
+        aiRefreshing = true
+        let group = DispatchGroup()
+        group.enter(); refreshAI { group.leave() }
+        refreshClaudeLimits()
+        if limitsInFlight { group.enter(); limitsWaiters.append { group.leave() } }
+        // Keep the spinner up briefly so a fast refresh still reads as "done".
+        group.enter(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { group.leave() }
+        group.notify(queue: .main) { [weak self] in self?.aiRefreshing = false }
+    }
 
     /// True when limits can only load after a click (not opted in, no token, or token rejected).
     var claudeNeedsClick: Bool { ClaudeCLIUsage.cliPath == nil && (!claudeLimitsEnabled || (claudeToken == nil && !limitsInFlight && !claudeLimits.hasData)) }
@@ -150,14 +170,14 @@ final class Monitor: ObservableObject {
         timer = t
     }
 
-    func refreshAI() {
+    func refreshAI(completion: (() -> Void)? = nil) {
         aiQueue.async { [weak self] in
             guard let self else { return }
             // Parsing creates many short-lived Foundation objects: drain them right away,
             // then hand freed large buffers back to macOS so the footprint stays small.
             let (c, x) = autoreleasepool { (self.aiReader.readClaude(), self.aiReader.readCodex()) }
             malloc_zone_pressure_relief(nil, 0)
-            DispatchQueue.main.async { self.claude = c; self.codex = x }
+            DispatchQueue.main.async { self.claude = c; self.codex = x; completion?() }
         }
     }
 

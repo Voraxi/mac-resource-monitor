@@ -328,6 +328,7 @@ struct Card<Content: View>: View {
     var icon: String
     var tint: Color
     var trailing: String? = nil
+    var accessory: AnyView? = nil
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -341,12 +342,40 @@ struct Card<Content: View>: View {
                 if let trailing {
                     Text(trailing).font(.rmLabel).secondaryText().monospacedDigit().lineLimit(1)
                 }
+                if let accessory { accessory }
             }
             content
         }
         .padding(Metrics.cardPadding)
         .background(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).fill(Color.primary.opacity(0.05)))
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// ↻ button that turns into a small spinner while the refresh runs.
+struct RefreshButton: View {
+    let busy: Bool
+    let action: () -> Void
+    var size: CGFloat = 12
+
+    var body: some View {
+        Group {
+            if busy {
+                ProgressView().controlSize(.mini)
+            } else {
+                Button(action: action) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: size, weight: .semibold))
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 22, height: 22)
+        .help(busy ? "Refreshing…" : "Refresh usage now")
+        .accessibilityLabel(busy ? "Refreshing usage" : "Refresh usage")
     }
 }
 
